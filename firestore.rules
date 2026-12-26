@@ -1,0 +1,49 @@
+rules_version = '2';
+
+// Solo el usuario compartido del camp puede leer y escribir.
+// Tener una cuenta no basta: cualquiera puede crearse una, por eso se compara el correo exacto.
+// Si cambias el correo, cámbialo aquí y en firebase-config.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function ayudante() {
+      return request.auth != null
+        && request.auth.token.email == 'ayudantes@robokoi.cl'
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function nombreValido(max) {
+      return request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= max;
+    }
+
+    match /students/{id} {
+      allow read, delete: if ayudante();
+      allow create, update: if ayudante()
+        && nombreValido(40)
+        && request.resource.data.team is string
+        && request.resource.data.order is number
+        && request.resource.data.keys().hasOnly(['name', 'nameAt', 'team', 'teamAt', 'order', 'stamps', 'prizes', 'trophies'])
+        && request.resource.data.get('stamps', {}) is map
+        && request.resource.data.get('prizes', {}) is map
+        && request.resource.data.get('trophies', {}) is map;
+    }
+
+    match /teams/{id} {
+      allow read, delete: if ayudante();
+      allow create, update: if ayudante()
+        && nombreValido(24)
+        && request.resource.data.order is number
+        && request.resource.data.keys().hasOnly(['name', 'nameAt', 'order', 'help', 'mission', 'finals', 'note', 'noteAt'])
+        && request.resource.data.get('finals', {}) is map;
+    }
+
+    match /config/app {
+      allow read, write: if ayudante();
+    }
+
+    match /{todo=**} {
+      allow read, write: if false;
+    }
+  }
+}
