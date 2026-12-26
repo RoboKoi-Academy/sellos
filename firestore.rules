@@ -38,7 +38,7 @@ service cloud.firestore {
         && request.resource.data.get('finals', {}) is map;
     }
 
-    match /config/app {
+    match /config/{id} {
       allow read, write: if ayudante();
     }
 

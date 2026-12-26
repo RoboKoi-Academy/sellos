@@ -61,10 +61,11 @@ const json = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 const clone = o => JSON.parse(JSON.stringify(o));
 const at = (o, path) => path.reduce((x, k) => x && typeof x === 'object' ? x[k] : undefined, o);
 const setIn = (o, path, v) => { let x = o; path.slice(0, -1).forEach(k => { x = x[k] = x[k] && typeof x[k] === 'object' ? x[k] : {}; }); x[path[path.length - 1]] = v; return o; };
+const ABC = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 const CHECK = '<svg class="ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>';
 
 /* ---------- Estado ---------- */
-const ui = { view: null, day: null, dayOn: null, team: null, mode: 'ayudantes', open: null, tab: 'lista', q: '', student: null, paste: '', editTeam: null };
+const ui = { view: null, day: null, dayOn: null, mode: 'ayudantes', open: null, tab: 'lista', aj: 'general', q: '', student: null, paste: '', last: [] };
 try { Object.assign(ui, json(sessionStorage.getItem(P + 'ui')) || {}); } catch (e) {}
 let who = LS.get(P + 'who');
 let dev = LS.get(P + 'dev'); if (!dev) { dev = Math.random().toString(36).slice(2, 8); LS.set(P + 'dev', dev); }
@@ -96,7 +97,7 @@ function deliver(items) {
   items.forEach(o => { o.sent = true; o.failed = false; });
   Store.write(items.map(({ path, set, create }) => ({ path, set, create }))).then(() => { items.forEach(drop); compute(); render(); }, e => {
     if (e.code === 'not-found' && items.length > 1) return items.forEach(o => deliver([o]));
-    if (e.code === 'not-found') items.forEach(drop);                       // el estudiante o equipo ya no existe
+    if (e.code === 'not-found') items.forEach(drop);                       // el alumno o equipo ya no existe
     else { items.forEach(o => { o.failed = true; o.sent = false; }); problem = e.code; }
     compute(); render();
   });
@@ -123,31 +124,29 @@ function compute() {
   }
   conf = obj(v.config.app); const rst = num(conf.resetAt);
   const live = m => { const r = {}; for (const k in obj(m)) { const e = latest(m[k], rst); if (e) r[k] = e; } return r; };
-  teams = Object.entries(v.teams).map(([id, t]) => ({ id, name: String(t.name ?? id), order: num(t.order), help: latest(t.help, rst) || {}, mission: latest(t.mission, rst) || {}, note: num(t.noteAt) > rst ? String(t.note ?? '') : '', finals: live(t.finals) }))
+  teams = Object.entries(v.teams).map(([id, t]) => ({ id, name: String(t.name ?? id), order: num(t.order), note: num(t.noteAt) > rst ? String(t.note ?? '') : '', finals: live(t.finals) }))
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
-  teams.forEach((t, i) => { t.no = i + 1; }); const tid = new Set(teams.map(t => t.id));
+  const tid = new Set(teams.map(t => t.id));
   students = Object.entries(v.students).map(([id, s]) => ({ id, name: String(s.name ?? id), team: tid.has(s.team) ? s.team : '', order: num(s.order), stamps: live(s.stamps), prizes: live(s.prizes), trophies: live(s.trophies) }))
-    .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => ABC.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
   byTeam = {}; teams.forEach(t => { byTeam[t.id] = []; });
   for (const s of students) { s.total = MISSIONS.filter(m => has(s, m.id)).length; if (s.team) byTeam[s.team].push(s); }
 }
 const T = id => teams.find(t => t.id === id), S = id => students.find(s => s.id === id);
 const has = (s, m) => !!s.stamps[m]?.on;
-const count = (t, m) => byTeam[t.id].filter(s => has(s, m)).length;
 const bronze = (s, c) => has(s, c.b.id) && has(s, c.d.id), silver = (s, c) => c.minis.some(m => has(s, m)), gold = (s, c) => !!T(s.team)?.finals[c.id]?.on;
 const licence = (t, c) => byTeam[t.id].filter(s => bronze(s, c)).length;
 function today() { const k = dkey(now()); return k < '2027-01-11' ? { day: 1, camp: false } : k > '2027-01-15' ? { day: 5, camp: false } : { day: +k.slice(8) - 10, camp: true }; }
-const stuckMin = () => { const n = num(conf.stuckMin); return n >= 5 && n <= 60 ? n : 15; };
-function pulse(t) {       // tiempo desde el último sello de hoy, y si el equipo está atascado
-  const n = now(), k = dkey(n), td = today(), d = new Date(n), mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60, ps = byTeam[t.id]; let last = 0, stuck = 0;
-  for (const s of ps) for (const m of MISSIONS) { const e = s.stamps[m.id]; if (e?.on && e.at > last && dkey(e.at) === k) last = e.at; }
-  if (td.camp && td.day < 5 && mins >= BLOCK.from && mins < BLOCK.to && ps.length) {
+const stuckMin = () => { const n = num(conf.stuckMin); return n >= 5 && n <= 60 ? n : 20; };
+function pulse(s) {       // minutos desde el último sello de hoy, y si lleva demasiado rato sin sellos
+  const n = now(), k = dkey(n), td = today(), d = new Date(n), mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; let last = 0, stuck = 0;
+  for (const m of MISSIONS) { const e = s.stamps[m.id]; if (e?.on && e.at > last && dkey(e.at) === k) last = e.at; }
+  if (td.camp && td.day < 5 && mins >= BLOCK.from && mins < BLOCK.to) {
     const start = new Date(n).setHours(0, BLOCK.from, 0, 0), w = (n - Math.max(start, last)) / 6e4;
-    if (w > stuckMin() && ps.some(s => DAYS[td.day - 1].ms.some(m => !has(s, m.id)))) stuck = Math.floor(w);
+    if (w > stuckMin() && DAYS[td.day - 1].ms.some(m => !has(s, m.id))) stuck = Math.floor(w);
   }
   return { ago: last ? Math.max(0, Math.floor((n - last) / 6e4)) : null, stuck };
 }
-const curMission = t => { const m = t.mission; if (!m.on || !M[m.id] || dkey(m.at) !== dkey(now())) return null; return byTeam[t.id].length && count(t, m.id) === byTeam[t.id].length ? null : M[m.id]; };
 const after = e => Math.max(now(), num(e?.at) + 1, num(conf.resetAt) + 1);
 const writable = () => auth === 'in' && !!who && problem !== 'permission-denied';
 
@@ -159,18 +158,16 @@ function mark(field, key, ids, on) {      // devuelve solo a quienes cambió: re
   queue(docs.map(d => ({ path: col + '/' + d.id, at: t, guard: [field, key, dev, 'at'], set: [[[field, key, dev], { on, by: who, at: t }]] })));
   return docs.map(d => d.id);
 }
-function setTeam(t, field, val) { if (!t || !writable()) return; const n = after(t[field]); queue([{ path: 'teams/' + t.id, at: n, guard: [field, dev, 'at'], set: [[[field, dev], { ...val, by: who, at: n }]] }]); }
 function plainOp(path, field, val, create) { const [c, id] = path.split('/'), n = Math.max(now(), num(srv[c][id]?.[field + 'At']) + 1, num(conf.resetAt) + 1); return { path, at: n, guard: [field + 'At'], set: [[[field], val], [[field + 'At'], n]], ...(create ? { create } : {}) }; }
 const setPlain = (path, field, val, create) => { if (writable()) queue([plainOp(path, field, val, create)]); };
 let sealing = 0, shield = 0;
 function seal() {
-  const sh = dlg.data; if (!sh || sh.k !== 'seal' || now() < sealing) return;
-  const t = T(sh.team), m = M[sh.m]; if (!t || !m) return;
-  const ids = byTeam[t.id].filter(s => !has(s, m.id) && !sh.off.includes(s.id)).map(s => s.id); if (!ids.length) return;
+  const d = dlg.data; if (!d || d.k !== 'seal' || now() < sealing) return;
+  const m = M[d.m], ids = d.sel.filter(id => S(id) && !has(S(id), m.id)); if (!ids.length) return;
   sealing = now() + 600; closeDlg(); shield = now() + 500;
-  const done = mark('stamps', m.id, ids, true); if (!done.length) return;
-  try { navigator.vibrate?.([40, 40, 70]); } catch (e) {}
-  toast(`${t.name}: ${m.n}`, `Sellado a ${list(done.map(i => S(i).name))}`, () => mark('stamps', m.id, done, false), m.day);
+  const ok = mark('stamps', m.id, ids, true); if (!ok.length) return;
+  ui.last = ok; try { navigator.vibrate?.([40, 40, 70]); } catch (e) {}
+  toast(m.n, `Sellado a ${names(ok.map(i => S(i).name))}`, () => mark('stamps', m.id, ok, false), m.day);
 }
 
 /* ---------- Avisos y estado de conexión ---------- */
@@ -196,101 +193,134 @@ function paintStatus() {
   else if (problem === 'vendor') b = box('bad', 'Falta un archivo de la app', 'No cargó la carpeta vendor. Revisa que esté subida completa y recarga la página.');
   else if (problem) b = box('', 'Hubo un problema con la base de datos', `Código: ${esc(problem)}. Tus cambios siguen en este dispositivo.`, again);
   else if (!lsOk && n) b = box('', 'No cierres esta página', 'Este navegador no permite guardar pendientes. Espera a que el estado diga Guardado.');
-  else if (slow && !isLive() && !teams.length) b = box('', 'Los datos están tardando en llegar', 'Revisa la conexión. La app sigue intentando.');
+  else if (slow && !isLive() && !students.length) b = box('', 'Los datos están tardando en llegar', 'Revisa la conexión. La app sigue intentando.');
   if (bannerHtml !== b) { bannerHtml = b; $('banner').innerHTML = b; }
 }
 
 /* ---------- Piezas ---------- */
-const seg = (n, t) => t && n >= t ? `<span class="seg">${CHECK}</span>` : `<span class="seg">${Array.from({ length: Math.max(t, 1) }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+const MINUS = (a, b) => a.filter(x => !b.includes(x));
+const names = a => a.length > 5 ? `${a.slice(0, 4).join(', ')} y ${a.length - 4} más` : list(a);
 const dayPills = () => `<div class="days" role="group" aria-label="Día">${DAYS.map(d => `<button class="d${d.n}" data-a="day" data-d="${d.n}" aria-pressed="${ui.day === d.n}">Día ${d.n}<small>${d.wd.slice(0, 3)} ${d.date}</small></button>`).join('')}</div>`;
 const dayWarn = () => { const t = today(); return t.camp && t.day !== ui.day ? `<div class="warn" id="daywarn"><span>Estás en el Día ${ui.day} (${DAYS[ui.day - 1].wd}). Hoy es Día ${t.day}.</span><button class="btn" data-a="day" data-d="${t.day}">Ir a hoy</button></div>` : ''; };
 const off = () => writable() ? '' : 'disabled';
-const helpBtn = (t, txt) => `<button class="btn help" data-a="help" data-t="${esc(t.id)}" aria-pressed="${!!t.help.on}" ${off()}>${t.help.on ? txt || 'Quitar ayuda' : 'Pide ayuda'}</button>`;
-const noTeams = () => `<div class="empty">${fresh.teams && fresh.students && !Object.keys(srv.students).length ? `<p>Todavía no hay equipos.</p><p style="margin-top:12px"><button class="btn" id="mk" data-a="create" ${off()}>Crear 10 equipos y 30 estudiantes</button></p>` : 'Cargando equipos'}</div>`;
-const mission = (t, m, label) => { const n = count(t, m.id), k = byTeam[t.id].length; return `<button class="ms${k && n === k ? ' full' : ''}${curMission(t) === m ? ' now' : ''}" data-a="m" data-t="${esc(t.id)}" data-m="${m.id}" aria-label="${esc(m.n)}: ${n} de ${k}">${label}${seg(n, k)}</button>`; };
-const wideM = (t, m) => { const n = count(t, m.id), k = byTeam[t.id].length; return `<button class="mini${k && n === k ? ' full' : ''}${curMission(t) === m ? ' now' : ''}" data-a="m" data-t="${esc(t.id)}" data-m="${m.id}"><span>${esc(m.n)}</span><small>${m.lv ? 'Nivel ' + m.lv : ''}</small>${seg(n, k)}</button>`; };
-const missionRows = (t, d) => `<div class="rows">${d.ms.filter(m => m.kind === 'x').map(m => wideM(t, m)).join('')}${d.cs.map(c => `<div class="comp"><h3>${c.s}</h3>${mission(t, c.b, 'Básica')}${mission(t, c.d, 'Desafío')}</div>`).join('')}</div><div class="rows">${d.mm.map(m => wideM(t, m)).join('')}</div>`;
+const nobody = () => `<div class="empty">${fresh.students && !Object.keys(srv.students).length ? '<p>Todavía no hay alumnos.</p><p style="margin-top:12px"><button class="btn" id="mk" data-a="toedit">Agregar alumnos</button></p>' : 'Cargando alumnos'}</div>`;
+const done = m => students.filter(s => has(s, m.id)).length;
+const cnt = m => { const n = done(m), k = students.length; return k && n === k ? CHECK : `<span class="cnt"><b>${n}</b>/${k}</span>`; };
+const full = m => students.length && done(m) === students.length ? ' full' : '';
+const aria = m => `aria-label="${esc(m.n)}: ${done(m)} de ${students.length} alumnos"`;
+const mission = (m, label) => `<button class="ms${full(m)}" data-a="m" data-m="${m.id}" ${aria(m)}>${label}${cnt(m)}</button>`;
+const wideM = m => `<button class="mini${full(m)}" data-a="m" data-m="${m.id}" ${aria(m)}><span>${esc(m.n)}</span><small>${m.lv ? 'Nivel ' + m.lv : ''}</small>${cnt(m)}</button>`;
 
 /* ---------- Pantalla: Sellar ---------- */
 function vSellar() {
-  if (!teams.length) return dayPills() + noTeams();
-  const d = DAYS[ui.day - 1], t = T(ui.team); let r = '<div class="empty">Toca un equipo para ver sus misiones.</div>';
-  if (t) {
-    const cm = curMission(t);
-    r = `<div class="thead d${d.n}" id="tname"><div><h2>${esc(t.name)}</h2><p class="sub sm"><span class="pill">Día ${d.n}</span> ${cm ? `En ${esc(cm.n)}` : esc(d.theme)}</p></div>${helpBtn(t)}</div>` +
-      (d.n === 5 ? finals(t) : `<div class="d${d.n} two">${missionRows(t, d)}</div>`);
-  }
-  return `<div class="sell"><div>${dayPills()}${dayWarn()}<div class="teams">${teams.map(x => `<button data-a="team" data-t="${esc(x.id)}" aria-pressed="${ui.team === x.id}" aria-label="${esc(x.name)}"><b>${x.no}</b><span>${x.name === 'Equipo ' + x.no ? 'Equipo' : esc(x.name)}</span>${x.help.on ? '<em></em>' : ''}</button>`).join('')}</div>${d.n === 5 ? `<button class="btn" style="margin-top:14px;width:100%" data-a="prizes">${pending()}</button>` : ''}</div><div>${r}</div></div>`;
+  const d = DAYS[ui.day - 1], top = dayPills() + dayWarn(); if (!students.length) return top + nobody();
+  if (d.n === 5) { const l = due(); return `${top}<div class="sec"><h2>Viernes de feria</h2><p>Hoy no hay misiones nuevas. Para sellar una pendiente, elige arriba el día de esa misión.</p><div class="acts"><button class="btn" data-a="go" data-v="proyecto">Marcar componentes del proyecto</button><button class="btn alt" data-a="prizes">${pending(l)}</button></div></div>`; }
+  return `${top}<p class="how">Toca una misión y elige a quiénes sellar.</p><div class="d${d.n} two"><div class="rows">${d.ms.filter(m => m.kind === 'x').map(wideM).join('')}${d.cs.map(c => `<div class="comp"><h3>${c.s}</h3>${mission(c.b, 'Básica')}${mission(c.d, 'Desafío')}</div>`).join('')}</div><div class="rows">${d.mm.map(wideM).join('')}</div></div>`;
 }
 const pending = (l = due()) => l.length ? `Premios por entregar (${l.length})` : 'Premios por entregar';
-const finals = t => { const l = due().filter(x => x.s.team === t.id); return `${l.length ? `<h2 style="margin-bottom:8px">Por entregar</h2><div class="sl" style="margin-bottom:20px">${l.map(x => give(x.s, x.f, x.k, x.n, false, true)).join('')}</div>` : ''}<h2 style="margin-bottom:8px">Proyecto final</h2><p style="margin-bottom:12px;max-width:68ch">Marca los componentes que el equipo usa en su proyecto final. Cada marca da la maestría de Oro a sus integrantes. Para sellar una misión pendiente, elige arriba el día de esa misión.</p><div class="chips">${COMPS.map(c => { const on = t.finals[c.id]?.on; return `<button class="chip d${c.day}${on ? ' on' : ''}" data-a="final" data-t="${esc(t.id)}" data-c="${c.id}" aria-pressed="${!!on}" ${off()}>${on ? CHECK : ''}<span>${esc(c.n)}${!on && licence(t, c) < 2 ? '<br>Sin licencia' : ''}</span></button>`; }).join('')}</div>`; };
 
 /* ---------- Pantalla: En vivo ---------- */
 const wide = matchMedia('(min-width:1100px)');
-const cell = (t, m, quiet, proj) => { const n = count(t, m.id), k = byTeam[t.id].length, cls = `c${k && n === k ? ' full' : ''}${!proj && curMission(t) === m ? ' now' : ''}`, l = `${esc(t.name)}, ${esc(m.n)}: ${n} de ${k}`; return quiet ? `<div class="${cls}" role="img" aria-label="${l}">${seg(n, k)}</div>` : `<button class="${cls}" data-a="m" data-t="${esc(t.id)}" data-m="${m.id}" aria-label="${l}">${seg(n, k)}</button>`; };
-const ago = p => p.stuck ? `<span class="flag">Atascado<br>${p.stuck} min</span>` : p.ago === null ? 'Sin sellos hoy' : p.ago < 1 ? 'Recién' : `Hace ${p.ago < 120 ? p.ago + ' min' : Math.floor(p.ago / 60) + ' h'}`;
-function board(d, proj) {
-  if (d.n === 5) return finalBoard(proj);
-  if (!wide.matches) return `<div class="cards">${teams.map(t => card(t, d, proj)).join('')}</div>`;
-  const xs = d.ms.filter(m => m.kind === 'x'), L = 15, R = proj ? 0 : 17, u = (100 - L - R) / (xs.length * 1.7 + d.cs.length * 2 + d.mm.length * 1.7), col = x => `<col style="width:${(x * u).toFixed(2)}%">`;
-  return `<table class="live"><colgroup><col style="width:${L}%">${proj ? '' : '<col style="width:9%">'}${xs.map(() => col(1.7)).join('')}${d.cs.map(() => col(1) + col(1)).join('')}${d.mm.map(() => col(1.7)).join('')}${proj ? '' : '<col style="width:8%">'}</colgroup>
-  <thead><tr><th rowspan="2" style="text-align:left">Equipo</th>${proj ? '' : '<th rowspan="2">Último sello</th>'}${xs.map(m => `<th rowspan="2" class="g">${m.s}</th>`).join('')}${d.cs.map(c => `<th colspan="2" class="g">${c.s}</th>`).join('')}${d.mm.map(m => `<th rowspan="2" class="g">${m.s}</th>`).join('')}${proj ? '' : '<th rowspan="2">Ayuda</th>'}</tr><tr>${d.cs.map(() => '<th class="bd">B</th><th class="bd">D</th>').join('')}</tr></thead>
-  <tbody>${teams.map(t => {
-    const cm = proj ? null : curMission(t), sub = cm ? 'En ' + cm.n : proj ? '' : t.note;
-    return `<tr><th scope="row">${proj ? `<span>${esc(t.name)}</span>` : `<button data-a="teamdlg" data-t="${esc(t.id)}"><span>${esc(t.name)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`}</th>${proj ? '' : `<td class="st" style="text-align:center">${ago(pulse(t))}</td>`}${d.ms.map(m => `<td>${cell(t, m, proj, proj)}</td>`).join('')}${proj ? '' : `<td>${helpBtn(t, 'Listo')}</td>`}</tr>`;
-  }).join('')}</tbody></table>`;
+const since = n => n < 1 ? 'Recién' : n < 120 ? `Hace ${n} min` : `Hace ${Math.floor(n / 60)} h`;
+const ago = p => p.stuck ? `<span class="flag">${p.stuck} min sin sellos</span>` : p.ago === null ? 'Sin sellos hoy' : since(p.ago);
+const dayN = (s, d) => d.ms.filter(m => has(s, m.id)).length;
+function board(d) {
+  if (!wide.matches) return `<div class="cards">${students.map(s => { const n = dayN(s, d), p = pulse(s); return `<button class="card al${p.stuck ? ' need' : ''}" data-a="student" data-s="${esc(s.id)}"><b>${esc(s.name)}</b><span class="cnt"><b>${n}</b>/${d.ms.length}</span><small class="mut">${ago(p)}</small><span class="dots">${d.ms.map(m => `<i class="${has(s, m.id) ? 'on' : ''}"></i>`).join('')}</span></button>`; }).join('')}</div>`;
+  const xs = d.ms.filter(m => m.kind === 'x'), L = 15, R = 11, u = (100 - L - R) / (xs.length * 1.7 + d.cs.length * 2 + d.mm.length * 1.7), col = x => `<col style="width:${(x * u).toFixed(2)}%">`;
+  return `<table class="live"><colgroup><col style="width:${L}%"><col style="width:${R}%">${xs.map(() => col(1.7)).join('')}${d.cs.map(() => col(1) + col(1)).join('')}${d.mm.map(() => col(1.7)).join('')}</colgroup>
+  <thead><tr><th rowspan="2" style="text-align:left">Alumno</th><th rowspan="2">Último sello</th>${xs.map(m => `<th rowspan="2" class="g">${m.s}</th>`).join('')}${d.cs.map(c => `<th colspan="2" class="g">${c.s}</th>`).join('')}${d.mm.map(m => `<th rowspan="2" class="g">${m.s}</th>`).join('')}</tr><tr>${d.cs.map(() => '<th class="bd">B</th><th class="bd">D</th>').join('')}</tr></thead>
+  <tbody>${students.map(s => `<tr><th scope="row"><button data-a="student" data-s="${esc(s.id)}"><span>${esc(s.name)}</span></button></th><td class="st">${ago(pulse(s))}</td>${d.ms.map(m => { const on = has(s, m.id); return `<td><button class="c${on ? ' full' : ''}" data-a="fix" data-s="${esc(s.id)}" data-m="${m.id}" aria-pressed="${on}" aria-label="${esc(s.name)}, ${esc(m.n)}" ${off()}>${on ? CHECK : ''}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
 }
-function card(t, d, proj) {
-  const p = proj ? null : pulse(t), cm = proj ? null : curMission(t), op = !proj && ui.open === t.id, g = (l, a) => a.length ? `<span>${l}</span><div>${a.map(m => cell(t, m, true, proj)).join('')}</div>` : '';
-  return `<section class="card${p && (t.help.on || p.stuck) ? ' need' : ''}"><div class="ct"><div><h3>${esc(t.name)}</h3>${proj ? '' : `<p class="sm mut">${ago(p).replace('<br>', ' ')}${cm ? `, en ${esc(cm.n)}` : ''}</p>${t.note ? `<p class="sm">${esc(t.note)}</p>` : ''}`}</div>${proj ? '' : helpBtn(t, 'Listo')}</div>
-  ${op ? `<div style="margin-top:10px;display:grid;gap:8px">${missionRows(t, d)}<button class="btn alt" data-a="teamdlg" data-t="${esc(t.id)}">Escribir una nota</button></div>` : `<div class="strip">${g('Reto', d.ms.filter(m => m.kind === 'x'))}${g('Básicas', d.cs.map(c => c.b))}${g('Desafíos', d.cs.map(c => c.d))}${g('Minis', d.mm)}</div>`}
-  ${proj ? '' : `<button class="more" data-a="open" data-t="${esc(t.id)}" aria-expanded="${op}">${op ? 'Cerrar' : 'Ver misiones'}</button>`}</section>`;
-}
-const finalBoard = proj => `${proj ? '' : `<div class="acts" style="margin:4px 0 14px"><button class="btn" data-a="prizes">${pending()}</button></div>`}<div class="cards">${teams.map(t => `<section class="card${!proj && t.help.on ? ' need' : ''}"><div class="ct"><h3>${esc(t.name)}</h3>${proj ? '' : helpBtn(t, 'Listo')}</div><div class="chips" style="margin-top:8px">${COMPS.filter(c => t.finals[c.id]?.on).map(c => `<span class="tag d${c.day}">${esc(c.n)}</span>`).join('') || '<span class="mut sm">Proyecto en construcción</span>'}</div>${proj ? '' : `<button class="more" data-a="tofinal" data-t="${esc(t.id)}">Marcar componentes</button>`}</section>`).join('')}</div>`;
+const teamCards = proj => teams.length ? `<div class="cards">${teams.filter(t => byTeam[t.id].length || !proj).map(t => `<section class="card"><h3>${esc(t.name)}</h3>${t.note ? `<p class="b6">${esc(t.note)}</p>` : ''}${proj ? '' : `<p class="sm mut">${esc(list(byTeam[t.id].map(s => s.name))) || 'Sin integrantes'}</p>`}<div class="chips" style="margin-top:8px">${COMPS.filter(c => t.finals[c.id]?.on).map(c => `<span class="tag d${c.day}">${esc(c.n)}</span>`).join('') || '<span class="mut sm">Proyecto en construcción</span>'}</div></section>`).join('')}</div>` : '<div class="empty">Todavía no hay equipos de proyecto.</div>';
 function vVivo() {
   const d = DAYS[ui.day - 1];
   if (ui.mode === 'proyector') {
-    const k = dkey(now()); let hoy = 0, dia = 0;
-    for (const s of students) for (const m of MISSIONS) { const e = s.stamps[m.id]; if (e?.on) { if (dkey(e.at) === k) hoy++; if (m.day === d.n && s.team) dia++; } }
-    const all = d.ms.length * students.filter(s => s.team).length;
-    return `<div class="ph d${d.n}"><img src="icons/koi.png" alt=""><span class="pill">Día ${d.n}</span><h1>${esc(d.theme)}</h1>${d.ms.length ? '<p class="sub">B Básica · D Desafío</p>' : ''}<div class="tools"><button class="btn alt" data-a="full">Pantalla completa</button><button class="btn alt" data-a="mode" data-m="ayudantes">Salir</button></div></div>
+    const k = dkey(now()), tot = students.length; let hoy = 0, dia = 0;
+    for (const s of students) for (const m of MISSIONS) { const e = s.stamps[m.id]; if (e?.on) { if (dkey(e.at) === k) hoy++; if (m.day === d.n) dia++; } }
+    const all = d.ms.length * tot, bar = (m, l) => { const n = done(m); return `<div class="pb" role="img" ${aria(m)}><span>${l}</span><div class="bar"><i style="width:${tot ? n / tot * 100 : 0}%"></i></div><b>${n}</b></div>`; };
+    return `<div class="ph d${d.n}"><img src="icons/koi.png" alt=""><span class="pill">Día ${d.n}</span><h1>${esc(d.theme)}</h1><div class="tools"><button class="btn alt" data-a="full">Pantalla completa</button><button class="btn alt" data-a="mode" data-m="ayudantes">Salir</button></div></div>
     <div class="sum d${d.n}"><strong id="hoy">${hoy}</strong><div><p>${hoy === 1 ? 'Sello' : 'Sellos'} del curso hoy</p>${all ? `<span class="b6">Avance del curso en el Día ${d.n}</span><div class="bar" role="img" aria-label="${dia} de ${all} sellos en las misiones del día"><i style="width:${(dia / all * 100).toFixed(1)}%"></i></div>` : ''}</div></div>
-    ${teams.length ? `<div class="d${d.n} fill">${board(d, true)}</div>` : noTeams()}`;
+    ${d.n === 5 ? teamCards(true) : tot ? `<div class="d${d.n} pt">${d.ms.filter(m => m.kind === 'x').map(m => `<section><h3>${esc(m.n)}</h3>${bar(m, 'Reto')}</section>`).join('')}${d.cs.map(c => `<section><h3>${esc(c.n)}</h3>${bar(c.b, 'Básica')}${bar(c.d, 'Desafío')}</section>`).join('')}${d.mm.map(m => `<section class="mn"><h3>${esc(m.n)}</h3>${bar(m, 'Nivel ' + m.lv)}</section>`).join('')}</div>` : nobody()}`;
   }
-  const att = teams.map(t => ({ t, p: pulse(t) })).filter(x => x.t.help.on || x.p.stuck);
-  return `<div class="lhead"><div><h1>Avance en vivo</h1><p class="sub">${d.n === 5 ? 'Componentes del proyecto final' : `${esc(d.theme)} · B Básica · D Desafío`}</p></div>${dayPills()}<div class="tog" role="group" aria-label="Modo"><button data-a="mode" data-m="ayudantes" aria-pressed="true">Ayudantes</button><button data-a="mode" data-m="proyector" aria-pressed="false">Proyector</button></div></div>
-  ${dayWarn()}${teams.length ? `<div class="att${att.length ? '' : ' calm'}" id="att">${att.length ? '<b>Vayan a ver a</b>' + att.map(({ t, p }) => { const cm = curMission(t); return `<div><span><b>${esc(t.name)}</b> <span class="flag">${[t.help.on && `Pidió ayuda ${hm(t.help.at)}`, p.stuck && `Atascado ${p.stuck} min`].filter(Boolean).join(' · ')}</span>${cm ? `<br>En ${esc(cm.n)}` : ''}</span>${t.help.on ? `<button class="btn alt" data-a="help" data-t="${esc(t.id)}" ${off()}>Listo</button>` : ''}</div>`; }).join('') : 'Ningún equipo pide ayuda ni está atascado.'}</div><div class="d${d.n}">${board(d, false)}</div>` : noTeams()}`;
+  const att = students.map(s => ({ s, n: pulse(s).stuck })).filter(x => x.n).sort((a, b) => b.n - a.n), few = att.slice(0, 8);
+  return `<div class="lhead"><div><h1>Avance en vivo</h1><p class="sub">${d.n === 5 ? 'Proyectos de la feria' : `${esc(d.theme)} · B Básica · D Desafío`}</p></div>${dayPills()}<div class="tog" role="group" aria-label="Modo"><button data-a="mode" data-m="ayudantes" aria-pressed="true">Ayudantes</button><button data-a="mode" data-m="proyector" aria-pressed="false">Proyector</button></div></div>
+  ${dayWarn()}${!students.length ? nobody() : d.n === 5 ? teamCards(false) : `<div class="att${att.length ? '' : ' calm'}" id="att">${att.length ? `<b>Más de ${stuckMin()} min sin sellos</b>` + few.map(x => `<button data-a="student" data-s="${esc(x.s.id)}"><b>${esc(x.s.name)}</b> <span class="flag">${x.n} min</span></button>`).join('') + (att.length > 8 ? `<span>y ${att.length - 8} más</span>` : '') : 'Nadie lleva mucho rato sin sellos.'}</div><div class="d${d.n}">${board(d)}</div>`}`;
 }
 
-/* ---------- Pantalla: Estudiantes ---------- */
-const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/* ---------- Pantalla: Alumnos ---------- */
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const master = (s, c) => bronze(s, c) && silver(s, c) && gold(s, c);
 function due() {
-  const r = [], o = id => T(id)?.no ?? 99;
+  const r = [];
   for (const s of students) { for (const p of PRIZES) if (s.total >= p.at && !s.prizes[p.k]?.on) r.push({ s, f: 'prizes', k: p.k, n: p.n }); for (const c of COMPS) if (master(s, c) && !s.trophies[c.id]?.on) r.push({ s, f: 'trophies', k: c.id, n: 'Mini-trofeo de ' + c.n }); }
-  return r.sort((a, b) => o(a.s.team) - o(b.s.team) || a.s.order - b.s.order);
+  return r;
 }
-const give = (s, f, k, n, on, named) => `<div class="give"><span>${named ? `<b>${esc(s.name)}</b> <span class="sm">${esc(T(s.team)?.name || 'Sin equipo')}</span><br>` : ''}${esc(n)}</span><label><input type="checkbox" data-c="give" data-s="${esc(s.id)}" data-f="${f}" data-k="${k}" ${on ? 'checked' : ''} ${off()}>Entregado</label></div>`;
+const give = (s, f, k, n, on, named) => `<div class="give"><span>${named ? `<b>${esc(s.name)}</b><br>` : ''}${esc(n)}</span><label><input type="checkbox" data-c="give" data-s="${esc(s.id)}" data-f="${f}" data-k="${k}" ${on ? 'checked' : ''} ${off()}>Entregado</label></div>`;
 const nextPrize = s => { const p = PRIZES.find(p => s.total < p.at); return p ? `${p.at - s.total === 1 ? 'Falta 1 sello' : `Faltan ${p.at - s.total} sellos`} para ${p.n[0].toLowerCase() + p.n.slice(1)}` : 'Alcanzó todos los premios'; };
+const tabs = (cur, act, l) => `<div class="tabs">${l.map(([k, n]) => `<button data-a="${act}" data-k="${k}" aria-pressed="${cur === k}">${n}</button>`).join('')}</div>`;
 function vEst() {
   if (ui.student && S(ui.student)) return ficha(S(ui.student));
-  const dl = due(), tab = (k, n) => `<button data-a="tab" data-k="${k}" aria-pressed="${ui.tab === k}">${n}</button>`; let r;
+  const dl = due(); let r;
   if (ui.tab === 'premios') r = dl.length ? `<div class="sl">${dl.map(x => give(x.s, x.f, x.k, x.n, false, true)).join('')}</div>` : '<div class="empty">No hay premios por entregar.</div>';
-  else if (ui.tab === 'licencias') r = `<p style="margin-bottom:12px;max-width:68ch">Un equipo puede usar un componente en su proyecto final cuando al menos 2 integrantes tienen su Bronce (Básica y Desafío).</p><div class="cards">${teams.map(t => { const l = COMPS.map(c => [c, licence(t, c)]), ch = (x, k) => x.map(([c]) => `<span class="tag ${k} d${c.day}">${esc(c.n)}</span>`).join(''), b = l.filter(x => x[1] === 1); return `<section class="card"><h3>${esc(t.name)}</h3><p class="sm b6" style="margin:8px 0 6px">Puede usar</p><div class="chips">${ch(l.filter(x => x[1] >= 2), '') || '<span class="mut sm">Todavía ninguno</span>'}</div>${b.length ? `<p class="sm b6" style="margin:12px 0 6px">Le falta el Bronce de una persona más</p><div class="chips">${ch(b, 'no')}</div>` : ''}</section>`; }).join('')}</div>`;
+  else if (ui.tab === 'editar') r = editTab();
   else r = `<label class="f">Buscar por nombre<input type="search" id="q" value="${esc(ui.q)}" autocomplete="off"></label><div id="found">${found()}</div>`;
-  return `<h1>Estudiantes</h1><div class="tabs">${tab('lista', 'Por equipo')}${tab('premios', `Premios por entregar${dl.length ? ` (${dl.length})` : ''}`)}${tab('licencias', 'Licencias')}</div>${r}`;
+  return `<h1>Alumnos</h1>${tabs(['premios', 'editar'].includes(ui.tab) ? ui.tab : 'lista', 'tab', [['lista', 'Lista'], ['premios', `Premios por entregar${dl.length ? ` (${dl.length})` : ''}`], ['editar', 'Editar lista']])}${r}`;
 }
 function found() {
-  const q = norm(ui.q.trim()), f = students.filter(s => !q || norm(s.name).includes(q));
-  if (!f.length) return students.length ? '<div class="empty">Nadie con ese nombre.</div>' : noTeams();
-  return [...teams, { id: '', name: 'Sin equipo' }].map(t => { const x = f.filter(s => s.team === t.id); return x.length ? `<div class="sec t"><h2>${esc(t.name)}</h2><div class="sl">${x.map(s => `<button class="st1" data-a="student" data-s="${esc(s.id)}"><b>${esc(s.name)}</b><span class="n">${s.total}/${TOTAL}</span><small class="mut">${nextPrize(s)}</small></button>`).join('')}</div></div>` : ''; }).join('');
+  const q = norm(ui.q), f = students.filter(s => !q || norm(s.name).includes(q));
+  if (!f.length) return students.length ? '<div class="empty">Nadie con ese nombre.</div>' : nobody();
+  return `<div class="sl" style="margin-top:14px">${f.map(s => `<button class="st1" data-a="student" data-s="${esc(s.id)}"><b>${esc(s.name)}</b><span class="n">${s.total}/${TOTAL}</span><small class="mut">${nextPrize(s)}</small></button>`).join('')}</div>`;
 }
 function ficha(s) {
-  const dot = (v, l) => `<span class="dot${v ? ' on' : ''}" role="img" aria-label="${l}: ${v ? 'sí' : 'no'}"></span>`;
-  return `<button class="back" data-a="student" data-s="">Volver a la lista</button><h1>${esc(s.name)}</h1><p class="sub">${esc(T(s.team)?.name || 'Sin equipo')}</p>
+  const dot = (v, l) => `<span class="dot${v ? ' on' : ''}" role="img" aria-label="${l}: ${v ? 'sí' : 'no'}"></span>`, t = T(s.team), ds = [...DAYS.slice(0, 4)].sort((a, b) => (b.n === ui.day) - (a.n === ui.day) || a.n - b.n);
+  return `<button class="back" data-a="student" data-s="">Volver</button><h1>${esc(s.name)}</h1>${t ? `<p class="sub">Proyecto final: ${esc(t.name)}</p>` : ''}
   <div class="set"><div><div class="sec"><p><span class="big">${s.total}</span> de ${TOTAL} sellos</p><p>${nextPrize(s)}.</p>${PRIZES.filter(p => s.total >= p.at || s.prizes[p.k]?.on).map(p => give(s, 'prizes', p.k, p.n, s.prizes[p.k]?.on)).join('')}${COMPS.filter(c => master(s, c) || s.trophies[c.id]?.on).map(c => give(s, 'trophies', c.id, 'Mini-trofeo de ' + c.n, s.trophies[c.id]?.on)).join('')}</div>
-  <div class="sec"><h2>Maestrías</h2><table class="mt"><tr><th>Componente</th><th>Bronce</th><th>Plata</th><th>Oro</th></tr>${COMPS.map(c => `<tr class="d${c.day}"><td>${esc(c.n)}</td><td>${dot(bronze(s, c), 'Bronce')}</td><td>${dot(silver(s, c), 'Plata')}</td><td>${dot(gold(s, c), 'Oro')}</td></tr>`).join('')}</table></div></div>
-  <div class="sec"><h2>Corregir sellos</h2><p>Toca una misión para poner o quitar su sello.</p>${DAYS.slice(0, 4).map(d => `<div class="d${d.n}"><p style="margin-bottom:8px"><span class="pill">Día ${d.n}</span></p><div class="chips">${d.ms.map(m => `<button class="chip${has(s, m.id) ? ' on' : ''}" data-a="fix" data-s="${esc(s.id)}" data-m="${m.id}" aria-pressed="${has(s, m.id)}" ${off()}>${has(s, m.id) ? CHECK : ''}${esc(m.n)}</button>`).join('')}</div></div>`).join('')}</div></div>`;
+  <div class="sec"><h2>Sellos</h2><p>Toca una misión para poner o quitar su sello.</p>${ds.map(d => `<div class="d${d.n}"><p style="margin-bottom:8px"><span class="pill">Día ${d.n}</span></p><div class="chips">${d.ms.map(m => `<button class="chip${has(s, m.id) ? ' on' : ''}" data-a="fix" data-s="${esc(s.id)}" data-m="${m.id}" aria-pressed="${has(s, m.id)}" ${off()}>${has(s, m.id) ? CHECK : ''}${esc(m.n)}</button>`).join('')}</div></div>`).join('')}</div></div>
+  <div class="sec"><h2>Maestrías</h2><table class="mt"><tr><th>Componente</th><th>Bronce</th><th>Plata</th><th>Oro</th></tr>${COMPS.map(c => `<tr class="d${c.day}"><td>${esc(c.n)}</td><td>${dot(bronze(s, c), 'Bronce')}</td><td>${dot(silver(s, c), 'Plata')}</td><td>${dot(gold(s, c), 'Oro')}</td></tr>`).join('')}</table></div></div>`;
+}
+const isDummy = s => /^Estudiante( \d+| nuevo)?$/i.test(s.name) && !s.total;    // nombres de ejemplo de la primera versión
+const editTab = () => `<div class="set"><div class="sec" style="margin-top:0"><h2>Agregar</h2><p>Usa solo el nombre de pila, porque son menores de edad. Si hay dos iguales, agrega una inicial: Sofía R.</p>
+  <form id="addform" class="addf"><input type="text" id="addname" maxlength="40" placeholder="Nombre" aria-label="Nombre del alumno" autocomplete="off" autocapitalize="words" enterkeyhint="done" ${off()}><button class="btn" ${off()}>Agregar</button></form>
+  <label class="f">O pega varios, uno por línea<textarea id="paste" rows="5">${esc(ui.paste)}</textarea></label><div class="acts"><button class="btn alt" data-a="paste" ${off()}>Agregar la lista</button></div></div>
+  <div class="sec" id="edlist">${editList()}</div></div>`;
+function editList() {
+  const dm = students.filter(isDummy);
+  return `<h2>${students.length} ${students.length === 1 ? 'alumno' : 'alumnos'}</h2>${dm.length > 1 ? `<div class="warn" style="margin:0"><span>Hay ${dm.length} con nombre de ejemplo, como «${esc(dm[0].name)}».</span><button class="btn" data-a="dummies" ${off()}>Quitarlos</button></div>` : ''}<div class="edl">${students.map(s => `<div><input type="text" id="n-${esc(s.id)}" data-c="sname" data-s="${esc(s.id)}" value="${esc(s.name)}" maxlength="40" aria-label="Nombre de ${esc(s.name)}" autocomplete="off" ${off()}><span class="mut sm">${s.total ? `${s.total} ${s.total === 1 ? 'sello' : 'sellos'}` : ''}</span><button class="btn rm" data-a="rmst" data-s="${esc(s.id)}" aria-label="Quitar a ${esc(s.name)}" ${off()}>Quitar</button></div>`).join('')}</div>`;
+}
+const newId = p => p + now().toString(36) + Math.random().toString(36).slice(2, 6);
+function addNames(raw) {      // agrega y devuelve los repetidos, que no se agregan
+  const known = new Set(students.map(s => norm(s.name))), add = [], dup = []; let o = Math.max(0, ...students.map(s => s.order));
+  for (const r of raw) { const n = r.replace(/\s+/g, ' ').trim().slice(0, 40); if (!n) continue; if (known.has(norm(n))) { dup.push(n); continue; } known.add(norm(n)); add.push(['students/' + newId('a'), { name: n, team: '', order: ++o }]); }
+  if (add.length) Store.addMany(add).catch(e => { problem = e.code; render(); });
+  return { add, dup };
+}
+function removeDocs(paths, a, b) {     // con Deshacer: se repone el documento completo
+  const old = paths.map(p => { const [c, id] = p.split('/'); return [p, srv[c][id]]; }).filter(x => x[1]);
+  ops.filter(o => paths.includes(o.path)).forEach(drop);
+  Store.remove(paths).catch(e => { problem = e.code; render(); });
+  toast(a, b, () => Store.addMany(old.map(([p, v]) => [p, clone(v)])).catch(e => { problem = e.code; render(); }));
+}
+
+/* ---------- Pantalla: Proyecto final (los únicos equipos fijos) ---------- */
+function vProy() {
+  if (!students.length) return `<h1>Proyecto final</h1>${nobody()}`;
+  const loose = students.filter(s => !s.team);
+  return `<h1>Proyecto final</h1><p class="how">Estos son los únicos equipos fijos. Los componentes que marques dan la maestría de Oro a sus integrantes.</p><div class="acts" style="margin-bottom:14px"><button class="btn" data-a="teamnew" ${off()}>Crear equipo</button></div>${loose.length ? `<div class="att calm" style="margin-top:0"><span><b>Sin equipo (${loose.length}):</b> ${esc(names(loose.map(s => s.name)))}</span></div>` : ''}
+  <div class="cards big2">${teams.map(t => {
+    const on = COMPS.filter(c => t.finals[c.id]?.on), op = ui.open === t.id, ps = byTeam[t.id];
+    return `<section class="card"><div class="ct"><h3>${esc(t.name)}</h3><button class="btn alt" data-a="teamedit" data-t="${esc(t.id)}" ${off()}>Editar</button></div>${t.note ? `<p class="b6">${esc(t.note)}</p>` : ''}<p class="${ps.length ? '' : 'mut'}">${esc(list(ps.map(s => s.name))) || 'Sin integrantes'}</p>
+    ${op ? `<p class="sm mut" style="margin:10px 0 8px">Licencia: al menos 2 integrantes con el Bronce de ese componente.</p><div class="chips">${COMPS.map(c => { const o = t.finals[c.id]?.on; return `<button class="chip d${c.day}${o ? ' on' : ''}" data-a="final" data-t="${esc(t.id)}" data-c="${c.id}" aria-pressed="${!!o}" ${off()}>${o ? CHECK : ''}<span>${esc(c.n)}${!o && licence(t, c) < 2 ? '<br><small>Sin licencia</small>' : ''}</span></button>`; }).join('')}</div>` : on.length ? `<div class="chips" style="margin-top:8px">${on.map(c => `<span class="tag d${c.day}">${esc(c.n)}</span>`).join('')}</div>` : ''}
+    ${ps.length ? `<button class="more" data-a="open" data-t="${esc(t.id)}" aria-expanded="${op}">${op ? 'Cerrar' : 'Marcar componentes'}</button>` : ''}</section>`;
+  }).join('') || '<div class="empty">Crea un equipo y elige a sus integrantes.</div>'}</div>`;
+}
+function saveTeam() {
+  const d = dlg.data; if (d?.k !== 'team' || !writable()) return; const name = d.name.trim().slice(0, 24), note = d.note.trim().slice(0, 80); if (!name) return $('tmname')?.focus();
+  const t = T(d.team), id = t?.id || newId('eq'), had = t ? byTeam[t.id].map(s => s.id) : [], out = [];
+  if (!t) Store.addMany([['teams/' + id, { name, order: Math.max(0, ...teams.map(x => x.order)) + 1, note, noteAt: Math.max(now(), num(conf.resetAt) + 1) }]]).catch(e => { problem = e.code; render(); });
+  else { if (name !== t.name) out.push(plainOp('teams/' + id, 'name', name)); if (note !== t.note) out.push(plainOp('teams/' + id, 'note', note)); }
+  for (const s of MINUS(d.sel, had)) out.push(plainOp('students/' + s, 'team', id));
+  for (const s of MINUS(had, d.sel)) out.push(plainOp('students/' + s, 'team', ''));
+  closeDlg(); if (out.length) queue(out); else render(true); toast(name, t ? 'Equipo guardado' : 'Equipo creado');
 }
 
 /* ---------- Pantalla: Ajustes ---------- */
@@ -301,71 +331,68 @@ function logItems() {
   return Object.values(g).sort((a, b) => b.at - a.at).slice(0, 50);
 }
 function logText(x) {
-  const team = x.f === 'finals', n = list(x.ids.map(i => (team ? T(i) : S(i))?.name || i)), tm = team ? '' : T(S(x.ids[0])?.team)?.name, to = n + (tm ? ` (${tm})` : ''), c = C[x.k]?.n;
+  const team = x.f === 'finals', to = names(x.ids.map(i => (team ? T(i) : S(i))?.name || i)), c = C[x.k]?.n;
   if (x.f === 'stamps') return `${x.on ? 'selló' : 'quitó'} ${M[x.k]?.n || x.k} a ${to}`;
   if (team) return `${x.on ? 'marcó' : 'desmarcó'} ${c} en el proyecto final de ${to}`;
   return `${x.on ? 'entregó' : 'anuló la entrega de'} ${x.f === 'prizes' ? PRIZES.find(p => p.k === x.k)?.n : 'mini-trofeo de ' + c} a ${to}`;
 }
-let shown = [], installEv = null;
+let shown = [], installEv = null, openUntil = 0, keyErr = '';
 function vAj() {
-  const t = T(ui.editTeam) || teams[0], w = off(), opt = v => teams.map(x => `<option value="${esc(x.id)}" ${x.id === v ? 'selected' : ''}>${esc(x.name)}</option>`).join(''), loose = students.filter(s => !s.team);
-  shown = logItems();
-  const edit = s => `<div class="edit"><input type="text" id="n-${esc(s.id)}" data-c="sname" data-s="${esc(s.id)}" value="${esc(s.name)}" maxlength="40" aria-label="Nombre" autocomplete="off" ${w}><select id="t-${esc(s.id)}" data-c="steam" data-s="${esc(s.id)}" aria-label="Equipo de ${esc(s.name)}" ${w}>${opt(s.team)}<option value="" ${s.team ? '' : 'selected'}>Sin equipo</option></select></div>`;
-  return `<h1>Ajustes</h1><div class="set"><div>
-  <div class="sec"><h2>Equipos y estudiantes</h2><p>Son menores de edad: basta con el nombre de pila, sin apellido.</p>${t ? `<div class="panel"><label class="f">Equipo<select id="eteam" data-c="eteam">${opt(t.id)}</select></label><label class="f">Nombre del equipo<input type="text" id="tn-${esc(t.id)}" data-c="tname" data-t="${esc(t.id)}" value="${esc(t.name)}" maxlength="24" autocomplete="off" ${w}></label><p class="sm b6">Integrantes, y equipo al que pertenecen</p>${byTeam[t.id].map(edit).join('') || '<p class="mut">Sin integrantes.</p>'}<button class="btn alt" data-a="addst" data-t="${esc(t.id)}" ${w}>Agregar estudiante</button>${loose.length ? `<p class="sm b6">Sin equipo</p>${loose.map(edit).join('')}` : ''}</div>` : noTeams()}</div>
-  <div class="sec"><h2>Pegar una lista</h2><p>Un nombre por línea, en orden: los 3 primeros van al Equipo 1, los 3 siguientes al Equipo 2. También sirve <b>3, Sofía</b> para indicar el número de equipo.</p><textarea id="paste" rows="5" aria-label="Lista de nombres">${esc(ui.paste)}</textarea><div class="acts"><button class="btn" data-a="paste" ${w}>Revisar lista</button></div></div>
-  <div class="sec"><h2>Aviso de equipo atascado</h2><p>Avisa si un equipo pasa este tiempo sin sellos, solo entre 10:15 y 11:30 de lunes a jueves. El viernes no avisa.</p><label class="f" style="max-width:220px">Minutos<select id="stuck" data-c="stuck" ${w}>${[10, 15, 20, 25, 30].map(n => `<option ${n === stuckMin() ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-  <div class="sec"><h2>Este dispositivo</h2><div class="acts">${installEv ? '<button class="btn" data-a="install">Instalar la app</button>' : ''}<button class="btn alt" data-a="who">Cambiar quién eres</button><button class="btn alt" data-a="logout">${Store.mode === 'demo' ? 'Salir del modo demo' : 'Cerrar sesión'}</button></div><p class="mut sm">Versión ${esc(VERSION)}</p></div>
-  </div><div>
-  <div class="sec"><h2>Respaldo</h2><p>Guarda uno al cerrar cada día. Contiene los nombres: no lo subas a GitHub.</p><div class="acts"><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button><button class="btn alt" data-a="exp" data-k="csv">Planilla CSV</button></div><label class="f">Recuperar un respaldo<input type="file" id="imp" data-c="imp" accept=".json,application/json" ${w}></label></div>
-  <div class="sec"><h2>Últimas acciones</h2>${shown.length ? `<ul class="log">${shown.map((x, i) => `<li><span class="mut sm">${dkey(x.at) === dkey(now()) ? '' : dm(x.at) + ' '}${hm(x.at)}</span><span><b>${esc(x.by)}</b> ${esc(logText(x))}</span><button data-a="logundo" data-i="${i}" data-at="${x.at}" ${w}>Deshacer</button></li>`).join('')}</ul>` : '<p class="mut">Aún no hay acciones.</p>'}</div>
-  <div class="sec"><div class="danger"><h2>Borrar todos los sellos</h2><p>Úsalo después de practicar. Deja en cero sellos, premios entregados, avisos y proyecto final de todos los equipos. Los nombres se mantienen.</p><div><button class="btn bad" data-a="reset" ${w}>Borrar todos los sellos</button></div>${num(conf.resetAt) ? `<p class="sm">Último borrado: ${dm(conf.resetAt)} a las ${hm(conf.resetAt)}, por ${esc(conf.resetBy)}. <button class="back" data-a="unreset" ${w}>Recuperar lo borrado</button></p>` : ''}
-  <hr><h2>Terminar el camp</h2><p>Elimina de la base de datos a todos los estudiantes, equipos y sellos. No se puede recuperar.</p><div><button class="btn bad" data-a="end" ${w}>Eliminar los datos</button></div></div></div>
-  </div></div>`;
+  const w = off(), cur = ['historial', 'borrar'].includes(ui.aj) ? ui.aj : 'general'; let r;
+  if (cur === 'historial') { shown = logItems(); r = `<div class="sec"><h2>Últimas acciones</h2>${shown.length ? `<ul class="log">${shown.map((x, i) => `<li><span class="mut sm">${dkey(x.at) === dkey(now()) ? '' : dm(x.at) + ' '}${hm(x.at)}</span><span><b>${esc(x.by)}</b> ${esc(logText(x))}</span><button data-a="logundo" data-i="${i}" data-at="${x.at}" ${w}>Deshacer</button></li>`).join('')}</ul>` : '<p class="mut">Aún no hay acciones.</p>'}</div>`; }
+  else if (cur === 'borrar') r = `<div class="sec narrow">${now() < openUntil ? `<div class="danger"><h2>Borrar todos los sellos</h2><p>Úsalo después de practicar. Deja en cero sellos, premios entregados y componentes del proyecto final. Los nombres y equipos se mantienen.</p><div><button class="btn bad" data-a="reset" ${w}>Borrar todos los sellos</button></div>${num(conf.resetAt) ? `<p class="sm">Último borrado: ${dm(conf.resetAt)} a las ${hm(conf.resetAt)}, por ${esc(conf.resetBy)}. <button class="back" data-a="unreset" ${w}>Recuperar lo borrado</button></p>` : ''}
+    <hr><h2>Terminar el camp</h2><p>Elimina de la base de datos a todos los alumnos, equipos y sellos. No se puede deshacer.</p><div><button class="btn bad" data-a="end" ${w}>Eliminar los datos</button></div></div><div class="acts"><button class="btn alt" data-a="lock">Bloquear</button></div>` : `<div class="danger"><h2>Zona bloqueada</h2><p>Desde aquí se borran los datos de todos. Escribe la clave del camp para abrirla por 2 minutos.</p><form id="unlock" class="addf"><input type="password" id="key2" autocomplete="off" aria-label="Clave del camp" ${w}><button class="btn" id="key2go" ${w}>Abrir</button></form><p class="err" id="kerr" role="alert">${esc(keyErr)}</p>${Store.mode === 'demo' ? '<p class="sm mut">En el modo demo la clave es demo.</p>' : ''}</div>`}</div>`;
+  else r = `<div class="set"><div><div class="sec"><h2>Respaldo</h2><p>Guarda uno al cerrar cada día. Contiene los nombres: no lo subas a GitHub.</p><div class="acts"><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button><button class="btn alt" data-a="exp" data-k="csv">Planilla CSV</button></div><label class="f">Recuperar un respaldo<input type="file" id="imp" data-c="imp" accept=".json,application/json" ${w}></label></div></div>
+    <div><div class="sec"><h2>Aviso de rato sin sellos</h2><p>En la vista En vivo aparece quien pase este tiempo sin sellos nuevos, solo entre 10:15 y 11:30 de lunes a jueves.</p><label class="f" style="max-width:220px">Minutos<select id="stuck" data-c="stuck" ${w}>${[10, 15, 20, 25, 30, 40].map(n => `<option ${n === stuckMin() ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <div class="sec"><h2>Este dispositivo</h2><div class="acts">${installEv ? '<button class="btn" data-a="install">Instalar la app</button>' : ''}<button class="btn alt" data-a="who">Cambiar quién eres</button><button class="btn alt" data-a="logout">${Store.mode === 'demo' ? 'Salir del modo demo' : 'Cerrar sesión'}</button></div><p class="mut sm">Versión ${esc(VERSION)}</p></div></div></div>`;
+  return `<h1>Ajustes</h1>${tabs(cur, 'aj', [['general', 'General'], ['historial', 'Historial'], ['borrar', 'Borrar datos']])}${r}`;
 }
-const backup = () => ({ app: 'sellos-del-camp', v: 1, savedAt: now(), teams: teams.map(({ id, name, order, finals }) => ({ id, name, order, finals })), students: students.map(({ id, name, team, order, stamps, prizes, trophies }) => ({ id, name, team, order, stamps, prizes, trophies })) });
+const backup = () => ({ app: 'sellos-del-camp', v: 2, savedAt: now(), teams: teams.map(({ id, name, order, note, finals }) => ({ id, name, order, note, finals })), students: students.map(({ id, name, team, order, stamps, prizes, trophies }) => ({ id, name, team, order, stamps, prizes, trophies })) });
 function csv() {
-  const q = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }, no = s => T(s.team)?.no ?? 99;
-  return '\ufeff' + [['Equipo', 'Estudiante', 'Total', ...MISSIONS.map(m => `Día ${m.day}: ${m.n}`)], ...[...students].sort((a, b) => no(a) - no(b) || a.order - b.order).map(s => [T(s.team)?.name || '', s.name, s.total, ...MISSIONS.map(m => has(s, m.id) ? 1 : 0)])].map(r => r.map(q).join(';')).join('\r\n');
+  const q = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  return '\ufeff' + [['Alumno', 'Equipo del proyecto', 'Total', ...MISSIONS.map(m => `Día ${m.day}: ${m.n}`)], ...students.map(s => [s.name, T(s.team)?.name || '', s.total, ...MISSIONS.map(m => has(s, m.id) ? 1 : 0)])].map(r => r.map(q).join(';')).join('\r\n');
 }
 function save(kind) {
   const d = new Date(), name = `sellos-${dkey(d)}-${p2(d.getHours())}${p2(d.getMinutes())}.${kind}`, data = kind === 'csv' ? csv() : JSON.stringify(backup());
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: kind === 'csv' ? 'text/csv' : 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } catch (e) {}
   // La descarga no avisa si falló: siempre se ofrece copiar.
-  if (dlg.data?.k === 'word') { const n = $('saved'); if (n) n.textContent = `Se descargó ${name}.`; } else openDlg({ k: 'copy', text: data, name });
+  if (dlg.data?.k === 'word') { dlg.data.saved = true; const n = $('saved'); if (n) n.textContent = `Se descargó ${name}. Revisa que esté en tus descargas.`; wordOk(); } else openDlg({ k: 'copy', text: data, name });
 }
+const wordOk = () => { const b = $('bgo'), d = dlg.data; if (b) b.disabled = !(d?.saved && $('bword').value.trim().toUpperCase() === d.w); };
 
 /* ---------- Diálogos ---------- */
 const dlg = $('dlg'); dlg.data = null; let dlgShield = 0, dlgHtml = '';
 const mustAnswer = () => dlg.data?.k === 'who' && !who;
-function openDlg(d) { dlg.data = d; dlgHtml = ''; drawDlg(); if (dlg.data && !dlg.open) { dlg.showModal(); dlgShield = now() + 350; } }
+function openDlg(d) { dlg.data = d; dlgHtml = ''; drawDlg(); if (dlg.data && !dlg.open) { dlg.showModal(); dlg.scrollTop = 0; dlgShield = now() + 350; } }
 function closeDlg() { dlg.data = null; if (dlg.open) dlg.close(); }
-dlg.addEventListener('close', () => { if (mustAnswer()) dlg.showModal(); else { const n = $('tnote'); if (n && dlg.data?.k === 'team') saveNote(); dlg.data = null; render(); } });
+dlg.addEventListener('close', () => { if (mustAnswer()) dlg.showModal(); else { dlg.data = null; render(); } });
 dlg.addEventListener('cancel', e => { if (mustAnswer()) e.preventDefault(); });
-dlg.addEventListener('click', e => { if (e.target === dlg && now() > dlgShield && !mustAnswer() && dlg.data?.k !== 'word') dlg.close(); });
-function saveNote() { const t = T(dlg.data.team), v = $('tnote').value.trim(); if (t && v !== t.note) setPlain('teams/' + t.id, 'note', v); }
+dlg.addEventListener('click', e => { if (e.target === dlg && now() > dlgShield && !mustAnswer() && !['word', 'team'].includes(dlg.data?.k)) dlg.close(); });
 const WORDS = {
-  BORRAR: { t: 'Borrar todos los sellos', p: 'Los nombres se mantienen.', y: 'Borrar sellos' },
-  TERMINAR: { t: 'Eliminar los datos del camp', p: 'Se eliminan estudiantes, equipos y sellos para siempre, en todos los dispositivos.', y: 'Eliminar todo' }
+  BORRAR: { t: 'Borrar todos los sellos', p: 'Los nombres y equipos se mantienen.', y: 'Borrar sellos' },
+  TERMINAR: { t: 'Eliminar los datos del camp', p: 'Se eliminan alumnos, equipos y sellos para siempre, en todos los dispositivos.', y: 'Eliminar todo' }
 };
+const again = d => (ui.last || []).filter(id => { const s = S(id); return s && !has(s, d.m); });
 function drawDlg() {
   const d = dlg.data; if (!d) return; let h = ''; const cancel = '<button class="btn alt" data-a="close">Cancelar</button>';
   if (d.k === 'who') h = `<h2 id="dlgt">¿Quién eres?</h2><p>Tu nombre queda junto a cada sello que pongas desde este dispositivo.</p><div class="pick">${['Mati', 'Coni', 'Máximo', 'Otro'].map(n => `<button class="btn${who === n ? '' : ' alt'}" data-a="iam" data-n="${n}">${n}</button>`).join('')}</div>`;
   if (d.k === 'seal') {
-    const t = T(d.team), m = M[d.m]; if (!t) return closeDlg();
-    const ps = byTeam[t.id], free = ps.filter(s => !has(s, m.id)), n = free.filter(s => !d.off.includes(s.id)).length;
-    h = `<div class="d${m.day}"><div><p><span class="pill">Día ${m.day}</span> <b>${esc(t.name)}</b>${today().camp && today().day !== m.day ? ` · hoy es Día ${today().day}` : ''}</p><h2 id="dlgt" style="margin-top:6px">${esc(m.n)}</h2></div>
-    <div class="ppl">${ps.map(s => { const e = s.stamps[m.id], on = has(s, m.id), no = d.off.includes(s.id); return `<button class="${on ? 'has' : no ? '' : 'sel'}" data-a="tick" data-s="${esc(s.id)}" ${on ? 'disabled' : ''} aria-pressed="${on || !no}"><span class="ring">${on || !no ? CHECK : ''}</span>${esc(s.name)}<small>${on ? `Ya lo tiene, ${hm(e.at)}` : no ? 'No sellar' : 'Sellar'}</small></button>`; }).join('')}</div>
-    ${free.length ? `<button class="btn seal" id="seal" data-a="seal" ${n && writable() ? '' : 'disabled'}>${!n ? 'Elige a quién sellar' : n === ps.length && n > 1 ? `Sellar a los ${n}` : n === 1 ? 'Sellar a 1 persona' : `Sellar a ${n} personas`}</button>` : ps.length ? '<p><b>Todo el equipo ya tiene este sello.</b> Para corregirlo, entra a Estudiantes.</p>' : '<p>Este equipo no tiene integrantes.</p>'}
-    <div class="acts">${free.length ? `<button class="btn alt" data-a="cur" ${off()}>${curMission(t) === m ? 'Ya no están en esta' : 'Están en esta misión'}</button>` : ''}<button class="btn alt" data-a="close">Cerrar</button></div></div>`;
+    const m = M[d.m], free = students.filter(s => !has(s, m.id)), had = students.filter(s => has(s, m.id)); d.sel = d.sel.filter(id => free.some(s => s.id === id));
+    const n = d.sel.length, l = again(d), offer = l.length && MINUS(l, d.sel).length;
+    h = `<div class="d${m.day}"><div><p><span class="pill">Día ${m.day}</span>${today().camp && today().day !== m.day ? ` hoy es Día ${today().day}` : ''}</p><h2 id="dlgt" style="margin-top:6px">${esc(m.n)}</h2></div>
+    ${offer ? `<button class="btn alt again" data-a="again">Los mismos de recién: ${esc(names(l.map(i => S(i).name)))}</button>` : ''}
+    ${free.length ? `<div class="grid">${free.map(s => { const on = d.sel.includes(s.id); return `<button class="${on ? 'sel' : ''}" data-a="tick" data-s="${esc(s.id)}" aria-pressed="${on}">${on ? CHECK : ''}<span>${esc(s.name)}</span></button>`; }).join('')}</div>` : '<p><b>Todos ya tienen este sello.</b></p>'}
+    ${had.length ? `<details ${d.had ? 'open' : ''}><summary data-a="had">Ya lo tienen (${had.length})</summary><p class="sm">${esc(list(had.map(s => s.name)))}. Para corregir, entra a Alumnos.</p></details>` : ''}
+    <div class="foot">${free.length ? `<button class="btn seal" id="seal" data-a="seal" ${n && writable() ? '' : 'disabled'}>${!n ? 'Elige a quiénes sellar' : n === 1 ? `Sellar a ${esc(S(d.sel[0]).name)}` : `Sellar a ${n}`}</button>` : ''}<button class="btn alt" data-a="close">Cerrar</button></div></div>`;
   }
-  if (d.k === 'team') { const t = T(d.team); if (!t) return closeDlg(); const cm = curMission(t); h = `<h2 id="dlgt">${esc(t.name)}</h2><p>${esc(list(byTeam[t.id].map(s => s.name)))}</p>${cm ? `<p>Están en <b>${esc(cm.n)}</b>.</p>` : ''}<label class="f">Nota para ayudantes<input type="text" id="tnote" maxlength="80" value="${esc(t.note)}" autocomplete="off" ${off()}></label><div class="acts">${helpBtn(t)}<button class="btn alt" data-a="close">Cerrar</button></div>`; if (dlgHtml && document.activeElement?.id === 'tnote') return; }
-  if (d.k === 'ask') h = `<h2 id="dlgt">${esc(d.t)}</h2><p>${esc(d.p)}</p>${d.html || ''}<div class="acts"><button class="btn${d.bad ? ' bad' : ''}" data-a="yes">${esc(d.y)}</button>${cancel}</div>`;
-  if (d.k === 'word') { const w = WORDS[d.w]; h = `<h2 id="dlgt">${w.t}</h2><p>${w.p} Primero guarda un respaldo.</p><div><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button></div><p id="saved" class="sm b6"></p><label class="f">Escribe ${d.w} para confirmar<input type="text" id="bword" autocomplete="off" autocapitalize="characters"></label><div class="acts"><button class="btn bad" id="bgo" data-a="doword" disabled>${w.y}</button>${cancel}</div>`; }
+  if (d.k === 'team') h = `<h2 id="dlgt">${d.team ? 'Editar equipo' : 'Crear equipo'}</h2><label class="f">Nombre del equipo<input type="text" id="tmname" maxlength="24" value="${esc(d.name)}" autocomplete="off"></label><label class="f">Proyecto (opcional)<input type="text" id="tmnote" maxlength="80" value="${esc(d.note)}" autocomplete="off"></label><p class="b6">Integrantes (${d.sel.length})</p>
+    <div class="grid d5">${students.map(s => { const on = d.sel.includes(s.id), o = s.team && s.team !== d.team ? T(s.team) : null; return `<button class="${on ? 'sel' : ''}" data-a="tick" data-s="${esc(s.id)}" aria-pressed="${on}">${on ? CHECK : ''}<span>${esc(s.name)}${o ? `<small>${esc(o.name)}</small>` : ''}</span></button>`; }).join('')}</div>${d.team ? `<div><button class="btn rm" data-a="rmteam">Quitar este equipo</button></div>` : ''}<div class="foot"><button class="btn seal" data-a="saveteam">Guardar</button>${cancel}</div>`;
+  if (d.k === 'ask') h = `<h2 id="dlgt">${esc(d.t)}</h2><p>${esc(d.p)}</p><div class="acts"><button class="btn${d.bad ? ' bad' : ''}" data-a="yes">${esc(d.y)}</button>${cancel}</div>`;
+  if (d.k === 'word') { const w = WORDS[d.w]; h = `<h2 id="dlgt">${w.t}</h2><p>${w.p}</p><p class="b6">1. Guarda un respaldo</p><div><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button></div><p id="saved" class="sm b6"></p><label class="f">2. Escribe ${d.w} para confirmar<input type="text" id="bword" autocomplete="off" autocapitalize="characters"></label><div class="acts"><button class="btn bad" id="bgo" data-a="doword" disabled>${w.y}</button>${cancel}</div>`; }
   if (d.k === 'copy') h = `<h2 id="dlgt">Archivo listo</h2><p>Busca <b>${esc(d.name)}</b> en tus descargas. Si no aparece, copia el texto y guárdalo en un documento.</p><textarea id="ctext" rows="5" readonly aria-label="Contenido del archivo">${esc(d.text)}</textarea><div class="acts"><button class="btn" data-a="copy">Copiar</button><button class="btn alt" data-a="close">Cerrar</button></div>`;
   if (h === dlgHtml) return; dlgHtml = h;
-  const f = dlg.contains(document.activeElement) ? document.activeElement.dataset : {}, key = f.a ? `[data-a="${f.a}"]${f.s ? `[data-s="${CSS.escape(f.s)}"]` : ''}` : '';
-  $('sheet').innerHTML = h; if (key) $('sheet').querySelector(key)?.focus();
+  const f = dlg.contains(document.activeElement) ? document.activeElement.dataset : {}, key = f.a ? `[data-a="${f.a}"]${f.s ? `[data-s="${CSS.escape(f.s)}"]` : ''}` : '', y = dlg.scrollTop;
+  $('sheet').innerHTML = h; if (key) $('sheet').querySelector(key)?.focus({ preventScroll: true }); dlg.scrollTop = y;
 }
 
 /* ---------- Entrada ---------- */
@@ -387,7 +414,18 @@ function paintGate() {
   if ($('lerr')) $('lerr').textContent = loginErr;
 }
 document.addEventListener('submit', async e => {
-  e.preventDefault(); if (e.target.id !== 'login') return;
+  e.preventDefault();
+  if (e.target.id === 'addform') {
+    const i = $('addname'), n = i.value.trim(); if (!n || !writable()) return;
+    const x = addNames([n]); if (x.dup.length) toast(`Ya hay alguien llamado ${n}`, 'Agrega una inicial para distinguirlos.'); else { i.value = ''; toast(`${n} quedó en la lista`); }
+    return i.focus();
+  }
+  if (e.target.id === 'unlock') {
+    const b = $('key2go'), v = $('key2').value.trim(); if (!v || b.disabled) return; b.disabled = true; keyErr = '';
+    try { await Store.check(v); openUntil = now() + 120000; setTimeout(() => render(true), 120500); } catch (x) { keyErr = x.code === 'network-request-failed' ? 'Sin señal no se puede comprobar la clave.' : loginText(x.code); }
+    document.activeElement?.blur?.(); lastHtml = ''; return render(true);
+  }
+  if (e.target.id !== 'login') return;
   const b = $('enter'), v = $('clave').value.trim(); if (!v || b.disabled) return;
   loginErr = ''; $('lerr').textContent = ''; b.disabled = true; b.textContent = 'Entrando';
   try { await Store.login(v); } catch (x) { loginErr = loginText(x.code); }
@@ -405,10 +443,10 @@ function render(force) {
   document.body.classList.toggle('proj', ui.view === 'en-vivo' && ui.mode === 'proyector');
   try { sessionStorage.setItem(P + 'ui', JSON.stringify(ui)); } catch (e) {}
   if (down && !force) { waiting = true; return; }          // no redibujar bajo un dedo apoyado
-  if (dlg.data && !['word', 'copy'].includes(dlg.data.k)) drawDlg();
-  if (typing() && !force) { waiting = true; return; }      // no tocar un campo en uso
+  if (dlg.data && !['word', 'copy', 'team'].includes(dlg.data.k)) drawDlg();
+  if (typing() && !force) { waiting = true; if (['addname', 'paste'].includes(document.activeElement.id) && $('edlist')) { const l = editList(); if ($('edlist').innerHTML !== l) $('edlist').innerHTML = l; } return; }      // no tocar un campo en uso
   waiting = false;
-  const h = ({ sellar: vSellar, 'en-vivo': vVivo, estudiantes: vEst, ajustes: vAj }[ui.view] || vSellar)();
+  const h = ({ sellar: vSellar, 'en-vivo': vVivo, alumnos: vEst, proyecto: vProy, ajustes: vAj }[ui.view] || vSellar)();
   if (h === lastHtml) return; lastHtml = h;
   const a = document.activeElement, ds = a?.closest?.('#main') && a.dataset, key = ds && Object.entries(ds).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join('');
   $('main').innerHTML = h; if (key) $('main').querySelector(key)?.focus({ preventScroll: true });
@@ -421,7 +459,8 @@ const hashOf = () => ui.view === 'en-vivo' && ui.mode === 'proyector' ? 'proyect
 const setHash = () => { try { history.replaceState(null, '', location.pathname + location.search + '#' + hashOf()); } catch (e) {} };
 function go(v) {
   if (v === 'proyector') { v = 'en-vivo'; ui.mode = 'proyector'; } else if (v === 'en-vivo') ui.mode = 'ayudantes';
-  if (!['sellar', 'en-vivo', 'estudiantes', 'ajustes'].includes(v)) v = innerWidth >= 900 ? 'en-vivo' : 'sellar';
+  if (!['sellar', 'en-vivo', 'alumnos', 'proyecto', 'ajustes'].includes(v)) v = innerWidth >= 900 ? 'en-vivo' : 'sellar';
+  if (v !== 'ajustes') openUntil = 0;
   const ch = ui.view !== v; ui.view = v; setHash(); render(true); if (ch) scrollTo(0, 0); awake();
 }
 addEventListener('hashchange', () => go(location.hash.slice(1)));
@@ -430,22 +469,21 @@ async function awake() { try { if (hashOf() === 'proyector' && !document.hidden)
 
 /* ---------- Acciones ---------- */
 const ACT = {
-  go: b => { if (b.dataset.v === 'estudiantes') { ui.student = null; ui.q = ''; } go(b.dataset.v); },
+  go: b => { if (b.dataset.v === 'alumnos') { ui.student = null; ui.q = ''; } go(b.dataset.v); },
   who: () => openDlg({ k: 'who' }), iam: b => { who = b.dataset.n; LS.set(P + 'who', who); closeDlg(); render(true); },
   day: b => { ui.day = +b.dataset.d; ui.dayOn = dkey(now()); render(true); },
-  team: b => { ui.team = b.dataset.t; render(true); if (innerWidth < 900) $('tname')?.scrollIntoView({ block: 'start', behavior: 'instant' }); },
-  m: b => openDlg({ k: 'seal', team: b.dataset.t, m: b.dataset.m, off: [] }),
-  teamdlg: b => openDlg({ k: 'team', team: b.dataset.t }),
-  tick: b => { const o = dlg.data.off, i = o.indexOf(b.dataset.s); i < 0 ? o.push(b.dataset.s) : o.splice(i, 1); drawDlg(); },
+  m: b => openDlg({ k: 'seal', m: b.dataset.m, sel: [] }),
+  tick: b => { const o = dlg.data.sel, i = o.indexOf(b.dataset.s); i < 0 ? o.push(b.dataset.s) : o.splice(i, 1); drawDlg(); },
+  again: () => { const d = dlg.data; for (const id of again(d)) if (!d.sel.includes(id)) d.sel.push(id); drawDlg(); },
+  had: () => { dlg.data.had = !dlg.data.had; },
   seal, close: () => dlg.close(),
   undo: () => { const f = undoFn; undoFn = null; clearTimeout(toastT); $('live').innerHTML = ''; if (f) { f(); toast('Deshecho'); } },
-  cur: () => { const d = dlg.data, t = T(d.team), on = curMission(t)?.id !== d.m; closeDlg(); setTeam(t, 'mission', { id: d.m, on }); toast(t.name, on ? `Están en ${M[d.m].n}` : 'Sin misión marcada'); },
-  help: b => { const t = T(b.dataset.t); if (!t) return; const on = !t.help.on; setTeam(t, 'help', { on }); toast(t.name, on ? 'Pidió ayuda' : 'Ya no necesita ayuda', () => setTeam(T(t.id), 'help', { on: !on })); },
   mode: b => { if (b.dataset.m !== 'proyector' && document.fullscreenElement) document.exitFullscreen().catch(() => {}); ui.mode = b.dataset.m; setHash(); render(true); scrollTo(0, 0); awake(); },
   full: async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch (e) { toast('Aquí no se puede usar pantalla completa', 'Prueba con la tecla F11.'); } },
   open: b => { ui.open = ui.open === b.dataset.t ? null : b.dataset.t; render(true); },
-  prizes: () => { ui.student = null; ui.tab = 'premios'; go('estudiantes'); }, tofinal: b => { ui.team = b.dataset.t; ui.day = 5; ui.dayOn = dkey(now()); go('sellar'); },
-  tab: b => { ui.tab = b.dataset.k; render(true); }, student: b => { ui.student = b.dataset.s || null; render(true); scrollTo(0, 0); },
+  prizes: () => { ui.student = null; ui.tab = 'premios'; go('alumnos'); }, toedit: () => { ui.student = null; ui.tab = 'editar'; go('alumnos'); },
+  tab: b => { ui.tab = b.dataset.k; render(true); }, aj: b => { if (b.dataset.k !== 'borrar') openUntil = 0; ui.aj = b.dataset.k; keyErr = ''; render(true); }, lock: () => { openUntil = 0; render(true); },
+  student: b => { const id = b.dataset.s; if (id) { ui.back = ui.view; ui.student = id; go('alumnos'); render(true); scrollTo(0, 0); } else { ui.student = null; const v = ui.back; ui.back = null; go(v || 'alumnos'); } },
   fix: b => {
     const s = S(b.dataset.s), m = M[b.dataset.m], on = !has(s, m.id), f = () => { mark('stamps', m.id, [s.id], on); toast(`${s.name}: ${m.n}`, on ? 'Sello puesto' : 'Sello quitado', () => mark('stamps', m.id, [s.id], !on), m.day); };
     on ? f() : openDlg({ k: 'ask', t: '¿Quitar este sello?', p: `${m.n}, de ${s.name}.`, y: 'Quitar sello', bad: 1, f });
@@ -455,20 +493,31 @@ const ACT = {
     on && l < 2 ? openDlg({ k: 'ask', t: `${t.name} no tiene licencia`, p: `${l === 1 ? 'Solo 1 integrante tiene' : 'Nadie tiene'} el Bronce de ${c.n}, y se necesitan 2. Márcalo solo si el pasaporte de papel lo respalda.`, y: 'Marcar igual', f }) : f();
   },
   yes: () => { const f = dlg.data?.f; closeDlg(); f?.(); },
-  create: async b => { b.disabled = true; b.textContent = 'Creando equipos'; try { await Store.create(); } catch (e) { if (e.code === 'permission-denied') problem = e.code; toast('No se pudieron crear', e.code === 'permission-denied' ? 'Faltan las reglas en Firebase.' : 'Revisa la conexión y prueba de nuevo.'); lastHtml = ''; render(true); } },
-  addst: b => { if (!Object.keys(srv.teams).length) return; const id = 'x' + now().toString(36) + Math.random().toString(36).slice(2, 5); Store.add('students/' + id, { name: 'Estudiante nuevo', team: b.dataset.t, order: 1000 + students.length }).catch(() => toast('No se pudo agregar', 'Prueba de nuevo.')); toast('Estudiante agregado', 'Escribe su nombre de pila.'); },
-  paste: reviewPaste, exp: b => save(b.dataset.k),
+  rmst: b => {
+    const s = S(b.dataset.s); if (!s) return; const f = () => removeDocs(['students/' + s.id], `${s.name} salió de la lista`, s.total ? `Tenía ${s.total} ${s.total === 1 ? 'sello' : 'sellos'}` : '');
+    s.total ? openDlg({ k: 'ask', t: `¿Quitar a ${s.name}?`, p: `Tiene ${s.total} ${s.total === 1 ? 'sello' : 'sellos'}, que se quitan también.`, y: 'Quitar', bad: 1, f }) : f();
+  },
+  dummies: () => { const l = students.filter(isDummy); openDlg({ k: 'ask', t: `¿Quitar ${l.length} nombres de ejemplo?`, p: 'Son los que creó la app y no tienen sellos.', y: 'Quitarlos', f: () => removeDocs(l.map(s => 'students/' + s.id), `${l.length} nombres de ejemplo quitados`, '') }); },
+  paste: () => {
+    const x = addNames(ui.paste.split(/\r?\n/)); if (!x.add.length && !x.dup.length) return toast('La lista está vacía');
+    ui.paste = ''; render(true); toast(x.add.length === 1 ? '1 alumno agregado' : `${x.add.length} alumnos agregados`, x.dup.length ? `Repetidos sin agregar: ${names(x.dup)}. Ponles una inicial.` : '');
+  },
+  teamnew: () => { let i = teams.length + 1; while (teams.some(t => t.name === 'Equipo ' + i)) i++; openDlg({ k: 'team', team: null, name: 'Equipo ' + i, note: '', sel: [] }); },
+  teamedit: b => { const t = T(b.dataset.t); if (t) openDlg({ k: 'team', team: t.id, name: t.name, note: t.note, sel: byTeam[t.id].map(s => s.id) }); },
+  saveteam: saveTeam,
+  rmteam: () => { const t = T(dlg.data.team), ps = byTeam[t.id].map(s => s.id); openDlg({ k: 'ask', t: `¿Quitar ${t.name}?`, p: ps.length ? 'Sus integrantes quedan sin equipo y conservan sus sellos.' : 'No tiene integrantes.', y: 'Quitar equipo', bad: 1, f: () => removeDocs(['teams/' + t.id], `${t.name} quitado`, '') }); },
+ exp: b => save(b.dataset.k),
   copy: async () => { const a = $('ctext'); a.select(); let ok = true; try { await navigator.clipboard.writeText(a.value); } catch (e) { try { ok = document.execCommand('copy'); } catch (_) { ok = false; } } document.querySelector('[data-a=copy]').textContent = ok ? 'Copiado' : 'Usa Copiar del menú'; },
   logundo: b => { const x = shown[+b.dataset.i]; if (!x || String(x.at) !== b.dataset.at) return; if (mark(x.f, x.k, x.ids, !x.on).length) toast('Acción deshecha', logText({ ...x, on: !x.on }), () => mark(x.f, x.k, x.ids, x.on)); },
-  reset: () => openDlg({ k: 'word', w: 'BORRAR' }), end: () => openDlg({ k: 'word', w: 'TERMINAR' }),
+  reset: () => now() < openUntil && openDlg({ k: 'word', w: 'BORRAR' }), end: () => now() < openUntil && openDlg({ k: 'word', w: 'TERMINAR' }),
   doword: async () => {
-    const w = dlg.data?.w; if (!w || $('bword').value.trim().toUpperCase() !== w || !writable()) return;
+    const w = dlg.data?.w; if (!w || !dlg.data.saved || $('bword').value.trim().toUpperCase() !== w || !writable()) return;
     if (Store.mode === 'real' && (navigator.onLine === false || !isLive())) { closeDlg(); return toast('Sin conexión', 'Para borrar necesitas señal.'); }
-    closeDlg();
+    closeDlg(); openUntil = 0;
     if (w === 'BORRAR') {   // un solo cambio: lo marcado hasta esta hora deja de contar, también lo que siga en cola en otros teléfonos
       const n = Math.max(now(), num(conf.resetSet) + 1, ...students.flatMap(s => ['stamps', 'prizes', 'trophies'].flatMap(f => Object.values(s[f]).map(e => e.at))));
       queue([{ path: 'config/app', create: true, at: n, guard: ['resetSet'], set: [[['resetAt'], n], [['resetPrev'], num(conf.resetAt)], [['resetBy'], who], [['resetSet'], n]] }]);
-      return toast('Todo quedó en cero', 'Los nombres se mantienen.');
+      return toast('Todo quedó en cero', 'Los nombres y equipos se mantienen.');
     }
     try { await Store.wipe(); toast('Datos eliminados', 'Cierra sesión en cada dispositivo para borrar también su copia local.'); } catch (e) { toast('No se pudo eliminar', 'Revisa la conexión y prueba de nuevo.'); }
   },
@@ -491,35 +540,30 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { ui.q = t.value; $('found').innerHTML = found(); lastHtml = ''; }
   if (t.id === 'paste') ui.paste = t.value;
-  if (t.id === 'bword') $('bgo').disabled = t.value.trim().toUpperCase() !== dlg.data?.w;
+  if (t.id === 'bword') wordOk();
+  if (t.id === 'tmname') dlg.data.name = t.value;
+  if (t.id === 'tmnote') dlg.data.note = t.value;
   if (t.id === 'ver') $('clave').type = t.checked ? 'text' : 'password';
 });
 document.addEventListener('change', e => {
   const t = e.target, c = t.dataset?.c, v = (t.value || '').trim(); if (!c) return;
   if (c === 'give') { const s = S(t.dataset.s), { f, k } = t.dataset, on = t.checked; lastHtml = ''; mark(f, k, [s.id], on); toast(s.name, (on ? 'Entregado: ' : 'Sin entregar: ') + (f === 'prizes' ? PRIZES.find(p => p.k === k).n : 'mini-trofeo de ' + C[k].n), () => mark(f, k, [s.id], !on)); }
-  if (c === 'sname' || c === 'tname') { const o = c === 'sname' ? S(t.dataset.s) : T(t.dataset.t); if (!v || v === o.name) { t.value = o.name; return; } const old = o.name, p = (c === 'sname' ? 'students/' : 'teams/') + o.id; setPlain(p, 'name', v); toast('Nombre cambiado', `${old} ahora es ${v}`, () => setPlain(p, 'name', old)); }
-  if (c === 'steam') { const s = S(t.dataset.s), old = s.team; t.blur(); setPlain('students/' + s.id, 'team', t.value); toast(s.name, t.value ? `Ahora está en ${T(t.value).name}` : 'Quedó sin equipo', () => setPlain('students/' + s.id, 'team', old)); }
-  if (c === 'eteam') { ui.editTeam = t.value; t.blur(); render(true); }
+  if (c === 'sname') { const o = S(t.dataset.s); if (!o) return; if (!v || v === o.name) { t.value = o.name; return; } if (students.some(x => x !== o && norm(x.name) === norm(v))) { t.value = o.name; return toast(`Ya hay alguien llamado ${v}`, 'Agrega una inicial para distinguirlos.'); } const old = o.name, p = 'students/' + o.id; setPlain(p, 'name', v); toast('Nombre cambiado', `${old} ahora es ${v}`, () => setPlain(p, 'name', old)); }
   if (c === 'stuck') { t.blur(); setPlain('config/app', 'stuckMin', +t.value, true); }
   if (c === 'imp') importFile(t);
 });
-function reviewPaste() {
-  const lines = ui.paste.split(/\r?\n/).map(l => l.trim()).filter(Boolean); if (!lines.length) return toast('La lista está vacía');
-  const slots = {}; teams.forEach(t => { slots[t.no] = [...byTeam[t.id]]; }); const all = teams.flatMap(t => slots[t.no]), plan = [], bad = [], re = /^(?:equipo\s*)?(\d+)\s*[,;\t]\s*(\S.*)$/i, numbered = lines.every(l => re.test(l)); let i = 0;
-  if (numbered) for (const k in slots) slots[k] = [...slots[k]];
-  for (const l of lines) { let s, n = l; if (numbered) { const m = l.match(re); n = m[2]; s = slots[m[1]]?.shift(); } else s = all[i++]; n = n.trim().slice(0, 40); s ? plan.push([s, n]) : bad.push(n); }
-  const by = teams.map(t => { const x = plan.filter(p => p[0].team === t.id); return x.length ? `<li><b>${esc(t.name)}:</b> ${esc(x.map(p => p[1]).join(', '))}</li>` : ''; }).join('');
-  openDlg({ k: 'ask', t: `Cambiar ${plan.length} ${plan.length === 1 ? 'nombre' : 'nombres'}`, p: bad.length ? `No hay cupo para: ${bad.join(', ')}. Agrega antes esos estudiantes.` : 'Los sellos de cada cupo se mantienen.', html: `<ul style="margin:0;padding-left:20px">${by}</ul>`, y: 'Cambiar nombres', f: () => { const old = plan.map(([s]) => [s, s.name]), run = p => writable() && queue(p.map(([s, n]) => plainOp('students/' + s.id, 'name', n))); run(plan); ui.paste = ''; render(true); toast('Lista aplicada', `${plan.length} nombres`, () => run(old)); } });
-}
 async function importFile(inp) {
   const f = inp.files?.[0]; if (!f) return; let b; try { b = JSON.parse(await f.text()); } catch (e) {} inp.value = ''; inp.blur();
   if (b?.app !== 'sellos-del-camp' || !Array.isArray(b.students)) return toast('Ese archivo no es un respaldo', 'Usa el archivo .json que guarda esta app.');
-  const out = [], rst = num(conf.resetAt);
+  const out = [], docs = [], rst = num(conf.resetAt), okId = v => typeof v === 'string' && /^[\w-]{1,40}$/.test(v);
+  const marks = (o, ok) => { const r = {}; for (const k in obj(o)) if (ok(k) && o[k]?.on === true) r[k] = { [dev]: { on: true, by: String(o[k].by ?? '').slice(0, 20), at: Math.max(num(o[k].at), rst + 1) } }; return r; }, txt = (v, n) => String(v ?? '').trim().slice(0, n);
+  for (const s of b.students) if (okId(s?.id) && txt(s.name, 40) && !srv.students[s.id]) docs.push(['students/' + s.id, { name: txt(s.name, 40), team: txt(s.team, 40), order: num(s.order), stamps: marks(s.stamps, k => M[k]), prizes: marks(s.prizes, k => PRIZES.some(p => p.k === k)), trophies: marks(s.trophies, k => C[k]) }]);
+  for (const t of Array.isArray(b.teams) ? b.teams : []) if (okId(t?.id) && txt(t.name, 24) && !srv.teams[t.id]) docs.push(['teams/' + t.id, { name: txt(t.name, 24), order: num(t.order), note: txt(t.note, 80), noteAt: rst + 1, finals: marks(t.finals, k => C[k]) }]);
   const add = (col, x, field, ok) => { const cur = col === 'students' ? S(x?.id) : T(x?.id); if (!cur) return; for (const k in obj(x[field])) { const e = x[field][k]; if (!ok(k) || e?.on !== true || cur[field][k]?.on) continue; const n = Math.max(num(e.at), num(latest(srv[col][x.id]?.[field]?.[k], 0)?.at) + 1, rst + 1); out.push({ path: col + '/' + x.id, at: n, guard: [field, k, dev, 'at'], set: [[[field, k, dev], { on: true, by: String(e.by ?? '').slice(0, 20), at: n }]] }); } };
   for (const s of b.students) { add('students', s, 'stamps', k => M[k]); add('students', s, 'prizes', k => PRIZES.some(p => p.k === k)); add('students', s, 'trophies', k => C[k]); }
   for (const t of Array.isArray(b.teams) ? b.teams : []) add('teams', t, 'finals', k => C[k]);
-  if (!out.length) return toast('No hay nada que recuperar', 'Todo lo del respaldo ya está marcado.');
-  openDlg({ k: 'ask', t: 'Recuperar respaldo', p: `Se agregarán ${out.length} marcas que hoy no están (respaldo del ${dm(num(b.savedAt))}). No se quita ningún sello ni se cambian nombres.`, y: 'Recuperar', f: () => { if (!writable()) return; const g = {}; out.forEach(o => (g[o.path] ??= []).push(o)); for (const k in g) queue(g[k]); toast('Respaldo recuperado', `${out.length} marcas`); } });
+  if (!out.length && !docs.length) return toast('No hay nada que recuperar', 'Todo lo del respaldo ya está marcado.');
+  openDlg({ k: 'ask', t: 'Recuperar respaldo', p: `Respaldo del ${dm(num(b.savedAt))}. Se agregan ${out.length} marcas y ${docs.length} alumnos o equipos que hoy no están. No se quita ni se cambia nada más.`, y: 'Recuperar', f: () => { if (!writable()) return; if (docs.length) Store.addMany(docs).catch(e => { problem = e.code; render(); }); const g = {}; out.forEach(o => (g[o.path] ??= []).push(o)); for (const k in g) queue(g[k]); toast('Respaldo recuperado'); } });
 }
 
 /* ---------- Versión nueva: se instala en segundo plano y se aplica solo si alguien toca Actualizar ---------- */

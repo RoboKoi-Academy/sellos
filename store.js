@@ -1,7 +1,7 @@
 /* Acceso a los datos. La app solo habla con Store; aquí hay dos versiones con la misma forma:
    "real" (Firebase: Firestore + Auth) y "demo" (solo este navegador).
 
-   Un cambio es {path:'students/eq01-1', set:[[['stamps','d1-boton-b','<dispositivo>'], {on,by,at}], ...], create?:true}
+   Un cambio es {path:'students/a1b2', set:[[['stamps','d1-boton-b','<dispositivo>'], {on,by,at}], ...], create?:true}
    y escribe únicamente esos campos, así dos ayudantes nunca se pisan. */
 (function () {
 'use strict';
@@ -12,16 +12,6 @@ const blank = v => !v || /PEGA_AQU/i.test(v);
 const demoAsked = new URLSearchParams(location.search).has('demo');
 
 function setIn(o, path, v) { let x = o; path.slice(0, -1).forEach(k => { if (!x[k] || typeof x[k] !== 'object') x[k] = {}; x = x[k]; }); x[path[path.length - 1]] = v; return o; }
-
-function roster() {           // 10 equipos de 3, con ids fijos: repetirlo no duplica nada
-  const r = [];
-  for (let i = 1; i <= 10; i++) {
-    const t = 'eq' + String(i).padStart(2, '0');
-    r.push(['teams/' + t, { name: 'Equipo ' + i, order: i }]);
-    for (let j = 1; j <= 3; j++) r.push([`students/${t}-${j}`, { name: 'Estudiante ' + j, team: t, order: (i - 1) * 3 + j }]);
-  }
-  return r;
-}
 
 /* ---------- Demo ---------- */
 function demoStore() {
@@ -39,8 +29,9 @@ function demoStore() {
       for (const c of list) { const [col, id] = c.path.split('/'); d[col] = d[col] || {}; if (!d[col][id]) { if (!c.create) throw { code: 'not-found' }; d[col][id] = {}; } for (const [p, v] of c.set) setIn(d[col][id], p, v); }
       write(d); setTimeout(emit);
     },
-    async create() { const d = read(); if (Object.keys(d.teams || {}).length) return; for (const [p, v] of roster()) { const [c, id] = p.split('/'); d[c] = d[c] || {}; d[c][id] = v; } write(d); emit(); },
-    async add(path, v) { const d = read(), [c, id] = path.split('/'); (d[c] = d[c] || {})[id] = v; write(d); emit(); },
+    async addMany(l) { const d = read(); for (const [p, v] of l) { const [c, id] = p.split('/'); (d[c] = d[c] || {})[id] = v; } write(d); emit(); },
+    async remove(l) { const d = read(); for (const p of l) { const [c, id] = p.split('/'); if (d[c]) delete d[c][id]; } write(d); emit(); },
+    async check(clave) { if (clave !== 'demo') throw { code: 'wrong-password' }; },
     async wipe() { write({}); emit(); },
     settled: () => Promise.resolve(),
     async logout() { location.href = location.pathname; }
@@ -85,9 +76,9 @@ function realStore() {
       }
       return b.commit().catch(e => { throw { code: code(e) }; });
     },
-    // Transacción: lee en el servidor y no escribe nada si alguien ya creó los equipos.
-    create: () => F.runTransaction(db, async t => { if ((await t.get(F.doc(db, 'teams', 'eq01'))).exists()) return; for (const [p, v] of roster()) t.set(F.doc(db, ...p.split('/')), v); }).catch(e => { throw { code: code(e) }; }),
-    add: (path, v) => { const b = F.writeBatch(db); b.set(F.doc(db, ...path.split('/')), v); return b.commit().catch(e => { throw { code: code(e) }; }); },
+    addMany(l) { const b = F.writeBatch(db); for (const [p, v] of l) b.set(F.doc(db, ...p.split('/')), v); return b.commit().catch(e => { throw { code: code(e) }; }); },
+    remove(l) { const b = F.writeBatch(db); for (const p of l) b.delete(F.doc(db, ...p.split('/'))); return b.commit().catch(e => { throw { code: code(e) }; }); },
+    async check(clave) { try { await F.signInWithEmailAndPassword(auth, mail, clave); } catch (e) { throw { code: code(e) }; } },
     async wipe() {
       try {
         const b = F.writeBatch(db);

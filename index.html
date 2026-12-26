@@ -45,7 +45,7 @@ header img{height:44px;width:auto;background:var(--bg);border-radius:12px;paddin
 #status.off{background:#ffe08a}#status.off::before{background:var(--red)}
 @keyframes p{to{opacity:.25}}
 #who{background:var(--bg);border-radius:99px;padding:0 13px;min-height:44px;font-weight:700;font-size:14px;color:var(--blue);flex:none}
-nav{position:fixed;inset:auto 0 0;z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line)}
+nav{position:fixed;inset:auto 0 0;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line)}
 nav button{min-height:62px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--mut)}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button[aria-current]{color:var(--blue);font-weight:800;box-shadow:inset 0 4px var(--mag)}
@@ -108,23 +108,35 @@ label.f{display:grid;gap:4px;font-weight:600;font-size:14px}
 @media(max-width:899px){.two>.rows+.rows{margin-top:14px}}
 @media(max-width:374px){.comp{grid-template-columns:minmax(0,1fr) 88px 88px;padding-left:11px}.teams{gap:6px}main{padding-inline:12px}#brand{display:none}}
 
+.how{margin:14px 0 10px;max-width:68ch}
+.cnt{font-weight:600;font-size:14px;white-space:nowrap}.cnt b{font-size:17px;font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.grid button{min-height:52px;border-radius:13px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);padding:4px 7px;font-weight:600;font-size:15px;line-height:1.15;display:flex;align-items:center;justify-content:center;gap:5px;overflow-wrap:anywhere}
+.grid button.sel{background:var(--d);color:var(--on);box-shadow:none;font-weight:700}.grid .ck{width:17px;height:17px;flex:none}.grid small{display:block;font-size:12px;font-weight:400}
+.again{width:100%;border-radius:16px}
+.foot{position:sticky;bottom:-1px;margin:0 -18px -20px;padding:10px 18px 16px;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;box-shadow:0 -1px 0 var(--line)}.foot>:only-child{grid-column:1/-1}
+summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--blue);cursor:pointer}
+.addf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.narrow{max-width:620px}
+.edl{display:grid;gap:8px}.edl>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.btn.rm{background:none;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red);padding:8px 14px}.btn.rm:disabled{color:#5a566b;box-shadow:none;background:#d8d2c4}
+
 /* En vivo */
 .lhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin-bottom:10px}.lhead .days{width:100%;order:3}@media(min-width:1100px){.lhead .days{flex:1;order:0;max-width:560px}}
 .tog{display:inline-flex;background:var(--card);border-radius:99px;padding:4px;box-shadow:inset 0 0 0 1.5px var(--line)}
 .tog button{min-height:48px;padding:0 16px;border-radius:99px;font-weight:700;color:var(--blue);font-size:15px}.tog button[aria-pressed=true]{background:var(--blue);color:#fff}
 .att{background:#f7ccd3;border-radius:18px;padding:10px 14px;margin:14px 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .att.calm{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);color:var(--mut)}
-.att>b{margin-right:4px}.att div{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:5px 14px;min-height:52px;font-size:15px;line-height:1.25}.att div .btn{margin-right:-8px}
+.att>b{margin-right:4px}.att button{background:var(--card);border-radius:14px;padding:5px 14px;min-height:44px;font-size:15px}
 .flag{font-weight:700;color:var(--red)}
-.live{width:100%;border-collapse:separate;border-spacing:3px 4px;table-layout:fixed}
+.live{width:100%;border-collapse:separate;border-spacing:3px 3px;table-layout:fixed}
 .live th{font-size:14px;line-height:1.15;font-weight:700;vertical-align:bottom;padding:2px 1px}
 .live thead .g{background:var(--ds);border-radius:10px;padding:6px 3px;vertical-align:middle}.live .bd{color:var(--dt);font-weight:800;padding:0}
 .live tbody th{text-align:left;vertical-align:middle;font-size:16px;padding:0 6px 0 0}
-.live tbody th button{text-align:left;font-weight:700;width:100%;min-height:44px}
+.live tbody th button{text-align:left;font-weight:700;width:100%;min-height:30px}.live thead th{position:sticky;top:60px;background:var(--bg);z-index:1}.live thead tr+tr th{position:static}.live td.st{text-align:center;white-space:nowrap}
 .live tbody th span,.live tbody th small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live tbody th small,.live td.st{font-size:13px;font-weight:600;line-height:1.2}.live tbody th small{color:var(--dt)}
-.live td{padding:0;height:46px}
-.c{width:100%;height:100%;min-height:44px;border-radius:10px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);display:flex;align-items:center;justify-content:center}
+.live td{padding:0;height:30px}
+.c{width:100%;height:100%;min-height:30px;border-radius:8px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);display:flex;align-items:center;justify-content:center}
 .c .seg{gap:2px}.c .seg i{width:11px;height:20px}.c.full{background:var(--d);color:var(--on);box-shadow:none}.c.now{box-shadow:inset 0 0 0 3.5px var(--blue)}
 .live .btn{min-height:44px;width:100%;padding:4px;font-size:13px}
 .cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,325px),1fr));align-items:start}
@@ -135,7 +147,15 @@ label.f{display:grid;gap:4px;font-weight:600;font-size:14px}
 .strip div{display:flex;gap:4px}.strip .c{flex:1 1 0;min-height:28px;border-radius:8px;max-width:60px}.strip .seg i{width:7px;height:14px;border-width:1px;border-radius:3px}.strip .ck{width:15px;height:15px}
 .more{width:100%;min-height:48px;margin-top:4px;color:var(--blue);font-weight:700;font-size:15px}
 
+.al{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;width:100%;align-items:center}.al>b{font-size:17px;overflow:hidden;text-overflow:ellipsis}.al small{font-size:14px;grid-column:1}.al .cnt{grid-row:1/3;grid-column:2;color:var(--dt)}.al .cnt b{font-size:22px}
+.dots{grid-column:1/-1;display:flex;gap:3px;margin-top:6px}.dots i{flex:1;height:9px;border-radius:4px;border:1.5px solid var(--dt);background:#fff}.dots i.on{background:var(--dt)}
+.big2{grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr))}.chip small{font-weight:400}
+
 /* Proyector */
+.pt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px;flex:1}
+.pt section{background:var(--card);border-radius:20px;padding:12px 18px;box-shadow:inset 0 0 0 2px var(--d);display:grid;align-content:center;gap:8px}.pt .mn{background:var(--ds);box-shadow:none}
+.pt h3{font-size:clamp(18px,1.7vw,27px);line-height:1.15}
+.pb{display:grid;grid-template-columns:4.6em minmax(0,1fr) 1.7em;gap:12px;align-items:center;font-size:clamp(15px,1.25vw,20px)}.pb .bar{margin:0;grid-column:auto;box-shadow:inset 0 0 0 1.5px var(--dt)}.pb b{text-align:right;font-size:1.3em;color:var(--dt)}
 body.proj header,body.proj #nav,body.proj #banner,body.proj #upd{display:none}
 body.proj main{max-width:none;padding:16px 26px 18px}
 @media(min-width:1100px){body.proj{display:flex;flex-direction:column}body.proj main{flex:1;width:100%;display:flex;flex-direction:column;margin:0}.fill{flex:1;display:flex;flex-direction:column}.fill .live{flex:1}}
@@ -214,7 +234,8 @@ dialog::backdrop{background:#1b1f3da6}
 <nav id="nav" aria-label="Pantallas">
  <button data-a="go" data-v="sellar"><svg viewBox="0 0 24 24"><path d="M9 13V9.5a3.5 3.5 0 1 1 6 0V13M5 13h14v4H5zM6 21h12"/></svg>Sellar</button>
  <button data-a="go" data-v="en-vivo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M7 12v-2M12 12V8M17 12V9"/></svg>En vivo</button>
- <button data-a="go" data-v="estudiantes"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.3.8 3.5 2.7 3.5 5.5"/></svg>Estudiantes</button>
+ <button data-a="go" data-v="alumnos"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.3.8 3.5 2.7 3.5 5.5"/></svg>Alumnos</button>
+ <button data-a="go" data-v="proyecto"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.4 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.4 9.3l6-.7z"/></svg>Proyecto</button>
  <button data-a="go" data-v="ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Ajustes</button>
 </nav>
 <div id="upd" hidden><div><span>Hay una versión nueva.</span><button class="btn" id="updgo" data-a="update">Actualizar</button></div></div>
@@ -224,7 +245,7 @@ dialog::backdrop{background:#1b1f3da6}
 <dialog id="dlg" aria-labelledby="dlgt"><div id="sheet"></div></dialog>
 <div id="live" aria-live="polite"></div>
 <script src="firebase-config.js"></script>
-<script src="store.js?v=1.0.0"></script>
-<script src="app.js?v=1.0.0"></script>
+<script src="store.js?v=1.1.0"></script>
+<script src="app.js?v=1.1.0"></script>
 </body>
 </html>

@@ -38,8 +38,8 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 ### 4. Primera entrada
 
 1. Abre la dirección en el PC y escribe la clave del camp.
-2. Elige quién eres y pulsa **Crear 10 equipos y 30 estudiantes**. Solo aparece si la base está vacía.
-3. En **Ajustes > Pegar una lista**, pega los nombres de pila.
+2. Elige quién eres y entra a **Alumnos > Editar lista**.
+3. Pega los nombres de pila, uno por línea, y toca **Agregar la lista**. Si aparecen nombres de ejemplo de la versión anterior, toca **Quitarlos**.
 
 ### 5. Instalar en cada teléfono (con señal)
 
@@ -51,24 +51,25 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 
 - [ ] Con una clave equivocada no deja entrar.
 - [ ] Sellas en un teléfono y aparece en otro teléfono y en el PC.
-- [ ] Dos personas sellan al mismo estudiante a la vez y quedan los dos sellos.
+- [ ] Dos personas sellan al mismo alumno a la vez y quedan los dos sellos.
 - [ ] En modo avión: cierras la app, la abres, sellas y dice "Sin conexión: 3 pendientes".
 - [ ] Quitas el modo avión y pasa a "Guardado". Los sellos aparecen en el PC.
 - [ ] El modo Proyector se lee desde el fondo de la sala.
 - [ ] Hora y zona horaria automáticas en todos los teléfonos.
-- [ ] Al terminar: **Ajustes > Borrar todos los sellos**.
+- [ ] Al terminar: **Ajustes > Borrar datos**. Pide la clave del camp, un respaldo y escribir BORRAR.
 
 ## Durante el camp
 
-- Para sellar: equipo, misión, **Sellar**. Hay 10 segundos para deshacer. Después se corrige en **Estudiantes** o en **Ajustes > Últimas acciones**.
+- Para sellar: misión, alumnos, **Sellar**. Si el mismo trío hace otra misión, usa **Los mismos de recién**. Hay 10 segundos para deshacer. Después se corrige en **Alumnos** o en **Ajustes > Historial**.
+- Los tríos de las misiones no se registran. Los únicos equipos fijos son los del proyecto final, en **Proyecto**.
 - No cierres sesión ni borres los datos de Chrome si hay cambios pendientes.
 - Guarda un respaldo al cerrar cada día (**Ajustes > Respaldo**).
-- Viernes: en **Sellar > Día 5** están los premios por entregar y los componentes del proyecto final (Oro).
+- Viernes: en **Proyecto** se marcan los componentes de cada equipo (Oro), y en **Alumnos > Premios por entregar** está lo pendiente.
 
 ## Al terminar
 
 1. Guarda un respaldo si lo necesitas, fuera de GitHub.
-2. **Ajustes > Terminar el camp > Eliminar los datos**.
+2. **Ajustes > Borrar datos > Terminar el camp**.
 3. Cierra sesión en cada dispositivo: borra la copia local con los nombres.
 
 ## Seguridad
