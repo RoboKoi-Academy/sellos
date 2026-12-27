@@ -2,6 +2,15 @@
 
 App para marcar sellos desde los teléfonos y ver el avance en vivo en el PC. El pasaporte de papel sigue siendo el registro oficial.
 
+## Novedades de la versión 1.5.0
+
+- **Ayudantes:** se agregan y se quitan en **Ajustes**, o cada quien escribe su nombre al entrar. Todos usan la misma clave.
+- **Asistencia:** primero se pasa la lista del día y después se arman los equipos. La ruleta no gira hasta que todos estén marcados como presentes o ausentes, y reparte solo a los presentes.
+- **Horario:** se edita por día, se actualiza en todos los dispositivos y tiene vista de proyector con reloj y tiempo restante.
+- **Ajustes** ahora se abre con el botón de la esquina superior derecha.
+
+Para actualizar: sube los archivos a GitHub (paso 2). Las reglas de Firestore no cambian.
+
 ## Ya está hecho
 
 - Proyecto de Firebase `academia-stem-uc` y base de datos Firestore en modo producción.
@@ -54,6 +63,7 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 - [ ] Dos personas sellan al mismo alumno a la vez y quedan los dos sellos.
 - [ ] En modo avión: cierras la app, la abres, sellas y dice "Sin conexión: 3 pendientes".
 - [ ] Quitas el modo avión y pasa a "Guardado". Los sellos aparecen en el PC.
+- [ ] Cambias el horario en un teléfono y cambia en el proyector.
 - [ ] El modo Proyector se lee desde el fondo de la sala.
 - [ ] Hora y zona horaria automáticas en todos los teléfonos.
 - [ ] Al terminar: **Ajustes > Borrar datos**. Pide la clave del camp, un respaldo y escribir BORRAR.
@@ -61,7 +71,11 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 ## Durante el camp
 
 - Para sellar: misión, alumnos, **Sellar**. Si el mismo equipo hace otra misión, usa **Los mismos de recién**. Hay 10 segundos para deshacer. Después se corrige en **Alumnos** o en **Ajustes > Historial**.
-- **Sortear equipos** (en Sellar o En vivo) arma los equipos del día y evita repetir compañeros de otros días. Elige cuántas personas van por equipo, distinto cada día si quieres, y marca antes a quienes faltaron.
+- Al partir el día: **Asistencia > Pasar lista**. Con **Todos presentes** marcas a todo el curso y después corriges a quienes faltaron.
+- **Asistencia > Equipos** arma los equipos del día y evita repetir compañeros de otros días. Elige cuántas personas van por equipo, distinto cada día si quieres.
+- Si alguien llega tarde, márcalo presente: aparece en **Sin equipo** y lo mueves a uno, sin sortear de nuevo.
+- **Horario:** con −5 y +5 alargas o acortas un bloque y se corre lo que sigue. Los bloques de tipo Misiones definen cuándo sale el aviso de rato sin sellos.
+- Para proyectar el horario en otra pestaña del navegador, abre https://robokoi-academy.github.io/sellos/#horario-proyector
 - Los únicos equipos fijos son los del proyecto final, en **Proyecto**.
 - No cierres sesión ni borres los datos de Chrome si hay cambios pendientes.
 - Guarda un respaldo al cerrar cada día (**Ajustes > Respaldo**).

@@ -37,7 +37,15 @@ for (const d of DAYS) {
 for (const m of MISSIONS) for (const k of m.use || []) C[k].minis.push(m.id);
 const TOTAL = MISSIONS.length;
 const PRIZES = [{ at: 10, k: 'p10', n: 'Llavero del campamento' }, { at: 20, k: 'p20', n: 'Mini robot 3D' }, { at: 35, k: 'p35', n: 'Llavero de edición especial' }];
-const BLOCK = { from: 10 * 60 + 15, to: 11 * 60 + 30 };   // bloque de misiones, en minutos del día
+/* Horario de partida, en minutos del día: [id, inicio, fin, nombre, detalle, tipo]. Se cambia desde la app y lo cambiado queda en config/horario-N.
+   Los bloques de tipo m (misiones) de lunes a jueves también definen cuándo sale el aviso de rato sin sellos. */
+const KINDS = { c: 'Clase', m: 'Misiones', p: 'Proyecto', r: 'Recreo', o: 'Otro' };
+const CLASS = ['Presentación de los proyectos y electrónica', 'Arduino', 'Sensores', 'Motores'], AFTER = { 3: [['d', 720, 795, 'Mini proyectos', 'Con el equipo del día', 'm'], ['e', 795, 810, 'Elección del proyecto final', 'Elegir, formar el equipo y dibujar la idea', 'p']], 4: [['d', 720, 810, 'Proyecto final', 'Con el equipo del proyecto', 'p']] };
+const PLAN = Object.fromEntries([1, 2, 3, 4, 5].map(d => [d, (d === 5
+  ? [['a', 570, 690, 'Cierre de proyectos', 'Terminar, probar y ensayar', 'p'], ['b', 690, 720, 'Recreo y montaje de la feria', '', 'r'], ['c', 720, 780, 'Feria de conocimientos', '', 'o'], ['d', 780, 810, 'Entrega de diplomas', '', 'o']]
+  : [['a', 570, 610, 'Clase', CLASS[d - 1], 'c'], ['b', 615, 690, 'Misiones', 'Completar el pasaporte', 'm'], ['c', 690, 720, 'Recreo', '', 'r'], ...(AFTER[d] || [['d', 720, 810, 'Mini proyectos', 'Con el equipo del día', 'm']])]
+).map(([id, a, b, t, n, k]) => ({ id, a, b, t, n, k }))]));
+const HELPERS = { mati: 'Mati', coni: 'Coni', queso: 'Queso' };
 
 /* ---------- Utilidades ---------- */
 const $ = i => document.getElementById(i);
@@ -71,7 +79,7 @@ let who = LS.get(P + 'who'); if (who === 'Máximo') { who = 'Queso'; LS.set(P + 
 let dev = LS.get(P + 'dev'); if (!dev) { dev = Math.random().toString(36).slice(2, 8); LS.set(P + 'dev', dev); }
 let auth = LS.get(P + 'dentro') ? 'in' : 'wait', ready = false, slow = false, problem = '', lsOk = true;
 const srv = { students: {}, teams: {}, config: {} }, fresh = { students: false, teams: false, config: false }, seen = { students: false, teams: false, config: false };
-let students = [], teams = [], conf = {}, byTeam = {}, trios = {};
+let students = [], teams = [], conf = {}, byTeam = {}, trios = {}, roll = {}, sched = {}, helpers = [];
 
 /* ---------- Diario de cambios ----------
    Firestore guarda y reenvía los cambios sin señal. Este diario solo cuenta los pendientes y sirve de respaldo:
@@ -112,7 +120,7 @@ function resume() {      // al abrir: lo que Firestore ya tenía en cola se espe
 /* ---------- Datos ----------
    Cada marca se guarda por dispositivo: stamps[misión][dispositivo] = {on, by, at}. Vale la más reciente por hora,
    así un cambio viejo que llega tarde desde un teléfono sin señal nunca tapa uno más nuevo. */
-function latest(m, rst) { let r = null; for (const k in obj(m)) { const e = m[k]; if (e && typeof e === 'object' && num(e.at) > rst && (!r || e.at > r.at || (e.at === r.at && k > r.k))) r = { on: e.on === true, by: String(e.by ?? ''), at: e.at, id: e.id, k }; } return r; }
+function latest(m, rst) { let r = null; for (const k in obj(m)) { const e = m[k]; if (e && typeof e === 'object' && num(e.at) > rst && (!r || e.at > r.at || (e.at === r.at && k > r.k))) r = { on: e.on === true, no: e.on === false, by: String(e.by ?? ''), at: e.at, id: e.id, k }; } return r; }
 function compute() {
   const v = {}; for (const c in srv) v[c] = { ...srv[c] };
   const own = new Set();
@@ -131,10 +139,23 @@ function compute() {
     .sort((a, b) => ABC.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
   trios = {}; const sid = new Set(students.map(s => s.id));
   for (let d = 1; d < 5; d++) { const t = obj(v.config['trios-' + d]); if (num(t.at) > rst && Array.isArray(t.g)) { const g = t.g.map(x => String(x).split(',').filter(id => sid.has(id))).filter(x => x.length); if (g.length) trios[d] = { g, out: Array.isArray(t.out) ? t.out.map(String) : [], at: num(t.at) }; } }
+  roll = {}; sched = {};
+  for (const { n: d } of DAYS) {
+    const m = obj(v.config['lista-' + d]?.m), h = v.config['horario-' + d]; roll[d] = {};
+    for (const id of sid) { const e = latest(m[id], rst); if (e && (e.on || e.no)) roll[d][id] = e.on; }      // true vino, false faltó, sin dato = sin marcar
+    const l = Array.isArray(h?.b) ? h.b.filter(x => x && num(x.b) > num(x.a)).map(x => ({ id: String(x.id), a: num(x.a), b: num(x.b), t: String(x.t ?? ''), n: String(x.n ?? ''), k: KINDS[x.k] ? x.k : 'o' })) : null;
+    sched[d] = { l: (l || PLAN[d].slice()).sort((x, y) => x.a - y.a || x.b - y.b), at: l ? num(h.at) : 0, by: l ? String(h.by ?? '') : '' };
+  }
+  const hs = {}; for (const k in HELPERS) hs[k] = { id: k, name: HELPERS[k], at: 0 };
+  for (const [k, x] of Object.entries(obj(v.config.ayudantes?.h))) { if (x?.on === true) hs[k] = { id: k, name: String(x.name ?? k), at: num(x.at) }; else delete hs[k]; }
+  helpers = Object.values(hs).sort((a, b) => a.at - b.at);
   byTeam = {}; teams.forEach(t => { byTeam[t.id] = []; });
   for (const s of students) { s.total = MISSIONS.filter(m => has(s, m.id)).length; if (s.team) byTeam[s.team].push(s); }
 }
 const T = id => teams.find(t => t.id === id), S = id => students.find(s => s.id === id);
+const here = d => students.filter(s => roll[d][s.id] === true), gone = d => students.filter(s => roll[d][s.id] === false), unmarked = d => students.filter(s => roll[d][s.id] === undefined);
+const rollDone = d => students.length > 0 && !unmarked(d).length;
+const goneToday = s => roll[today().day][s.id] === false;
 const has = (s, m) => !!s.stamps[m]?.on;
 const bronze = (s, c) => has(s, c.b.id) && has(s, c.d.id), silver = (s, c) => c.minis.some(m => has(s, m)), gold = (s, c) => !!T(s.team)?.finals[c.id]?.on;
 const licence = (t, c) => byTeam[t.id].filter(s => bronze(s, c)).length;
@@ -143,11 +164,12 @@ const stuckMin = () => { const n = num(conf.stuckMin); return n >= 5 && n <= 60 
 function pulse(s) {       // minutos desde el último sello de hoy, y si lleva demasiado rato sin sellos
   const n = now(), k = dkey(n), td = today(), d = new Date(n), mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; let last = 0, stuck = 0;
   for (const m of MISSIONS) { const e = s.stamps[m.id]; if (e?.on && e.at > last && dkey(e.at) === k) last = e.at; }
-  if (td.camp && td.day < 5 && mins >= BLOCK.from && mins < BLOCK.to) {
-    const start = new Date(n).setHours(0, BLOCK.from, 0, 0), w = (n - Math.max(start, last)) / 6e4;
+  const bl = td.camp && td.day < 5 && !goneToday(s) && sched[td.day].l.find(b => b.k === 'm' && mins >= b.a && mins < b.b);
+  if (bl) {
+    const start = new Date(n).setHours(0, bl.a, 0, 0), w = (n - Math.max(start, last)) / 6e4;
     if (w > stuckMin() && DAYS[td.day - 1].ms.some(m => !has(s, m.id))) stuck = Math.floor(w);
   }
-  return { ago: last ? Math.max(0, Math.floor((n - last) / 6e4)) : null, stuck };
+  return { gone: goneToday(s), ago: last ? Math.max(0, Math.floor((n - last) / 6e4)) : null, stuck };
 }
 const after = e => Math.max(now(), num(e?.at) + 1, num(conf.resetAt) + 1);
 const writable = () => auth === 'in' && !!who && problem !== 'permission-denied';
@@ -224,7 +246,7 @@ const pending = (l = due()) => l.length ? `Premios por entregar (${l.length})` :
 /* ---------- Pantalla: En vivo ---------- */
 const wide = matchMedia('(min-width:1100px)');
 const since = n => n < 1 ? 'Recién' : n < 120 ? `Hace ${n} min` : `Hace ${Math.floor(n / 60)} h`;
-const ago = p => p.stuck ? `<span class="flag">${p.stuck} min sin sellos</span>` : p.ago === null ? 'Sin sellos hoy' : since(p.ago);
+const ago = p => p.stuck ? `<span class="flag">${p.stuck} min sin sellos</span>` : p.ago === null ? (p.gone ? 'Ausente hoy' : 'Sin sellos hoy') : since(p.ago);
 const dayN = (s, d) => d.ms.filter(m => has(s, m.id)).length;
 function board(d) {
   if (!wide.matches) return `<div class="cards">${students.map(s => { const n = dayN(s, d), p = pulse(s); return `<button class="card al${p.stuck ? ' need' : ''}" data-a="student" data-s="${esc(s.id)}"><b>${esc(s.name)}</b><span class="cnt"><b>${n}</b>/${d.ms.length}</span><small class="mut">${ago(p)}</small><span class="dots">${d.ms.map(m => `<i class="${has(s, m.id) ? 'on' : ''}"></i>`).join('')}</span></button>`; }).join('')}</div>`;
@@ -325,6 +347,72 @@ function saveTeam() {
   closeDlg(); if (out.length) queue(out); else render(true); toast(name, t ? 'Equipo guardado' : 'Equipo creado');
 }
 
+/* ---------- Pantalla: Asistencia ---------- */
+const flow = cur => tabs(cur, 'flow', [['asistencia', '1. Pasar lista'], ['trios', '2. Equipos']]);
+function setRoll(day, vals) {      // vals: [[alumno, true | false | null]]
+  if (!writable() || !vals.length) return; const cur = obj(srv.config['lista-' + day]?.m);
+  const t = Math.max(now(), num(conf.resetAt) + 1, ...vals.map(([id]) => Math.max(num(latest(cur[id], 0)?.at), ...ops.filter(o => o.path === 'config/lista-' + day && o.guard[1] === id).map(o => o.at)) + 1));
+  queue(vals.map(([id, on]) => ({ path: 'config/lista-' + day, create: true, at: t, guard: ['m', id, dev, 'at'], set: [[['m', id, dev], { on, by: who, at: t }]] })));
+}
+function vRoll() {
+  const d = DAYS[ui.day - 1], top = `<h1>Asistencia</h1><div class="frow">${flow('asistencia')}${dayPills()}</div>${dayWarn()}`; if (!students.length) return top + nobody();
+  const h = here(d.n).length, g = gone(d.n).length, u = unmarked(d.n).length, w = off();
+  const next = u ? '' : `<div class="rdone"><b>Lista del ${d.wd} completa</b>${d.n < 5 ? `<button class="btn" data-a="flow" data-k="trios">${trios[d.n] ? 'Ver los equipos' : 'Armar los equipos'}</button>` : ''}</div>`;
+  return `${top}<div class="rsum" id="rsum"><span><b>${h}</b> ${h === 1 ? 'presente' : 'presentes'}</span><span><b>${g}</b> ${g === 1 ? 'ausente' : 'ausentes'}</span><span><b>${u}</b> sin marcar</span></div>
+  ${u ? `<div class="acts rbulk"><button class="btn alt" data-a="rollall" data-k="p" ${w}>${u === students.length ? 'Todos presentes' : 'El resto, presentes'}</button>${u < students.length ? `<button class="btn alt" data-a="rollall" data-k="a" ${w}>El resto, ausentes</button>` : ''}</div>` : next}
+  <div class="rl">${students.map(s => { const v = roll[d.n][s.id], b = (on, l) => `<button data-a="roll" data-s="${esc(s.id)}" data-k="${on ? 'p' : 'a'}" class="${on ? 'ye' : 'no'}" aria-pressed="${v === on}" aria-label="${esc(s.name)}: ${l.toLowerCase()}" ${w}>${l}</button>`; return `<div class="${v === undefined ? 'un' : ''}"><b>${esc(s.name)}</b>${b(true, 'Presente')}${b(false, 'Ausente')}</div>`; }).join('')}</div>${u ? '' : `<div class="rend">${next}</div>`}`;
+}
+
+/* ---------- Pantalla: Horario ---------- */
+const tm = m => Math.floor(m / 60) + ':' + p2(m % 60), mins = () => { const d = new Date(now()); return d.getHours() * 60 + d.getMinutes(); };
+const dur = n => n < 60 ? n + ' min' : Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + n % 60 + ' min' : '');
+const endOf = l => Math.max(...l.map(b => b.b));
+const isToday = d => today().day === d;      // antes del camp muestra el lunes, así se puede ensayar
+function nowIn(d) { if (!isToday(d)) return {}; const m = mins(), l = sched[d].l; return { m, cur: l.filter(b => m >= b.a && m < b.b).pop(), next: l.find(b => b.a > m) }; }
+function saveSched(day, l, msg, sub) {
+  if (!writable()) return; const old = sched[day], put = x => { const n = Math.max(now(), sched[day].at + 1); queue([{ path: 'config/horario-' + day, create: true, at: n, guard: ['at'], set: [[['b'], x], [['by'], who], [['at'], n]] }]); };
+  put(l); toast(msg, sub || '', () => put(old.l), day);
+}
+const push = (l, from, by, skip) => l.map(b => b.id !== skip && b.a >= from ? { ...b, a: b.a + by, b: b.b + by } : b);
+function stretch(day, id, by) {
+  const l = sched[day].l, x = l.find(b => b.id === id); if (!x) return; by = Math.max(by, 5 - (x.b - x.a)); if (!by) return toast('Un bloque dura al menos 5 minutos');
+  const r = push(l, x.b, by, id).map(b => b.id === id ? { ...b, b: b.b + by } : b); if (endOf(r) > 1439) return;
+  saveSched(day, r, `${x.t}: ${by > 0 ? '+' : '−'}${Math.abs(by)} min`, `Termina a las ${tm(x.b + by)}. Lo que sigue se corrió.`);
+}
+function vHor() {
+  const d = DAYS[ui.day - 1], S1 = sched[d.n], l = S1.l, { m, cur, next } = nowIn(d.n), w = off();
+  if (ui.hmode === 'proyector') {
+    const main = cur ? `<p>Ahora</p><h2>${esc(cur.t)}</h2>${cur.n ? `<p class="hn">${esc(cur.n)}</p>` : ''}<div class="hleft"><strong>${cur.b - m === 1 ? 'Queda' : 'Quedan'} ${cur.b - m} min</strong><span>Hasta las ${tm(cur.b)}</span></div><div class="bar"><i style="width:${((m - cur.a) / (cur.b - cur.a) * 100).toFixed(1)}%"></i></div>`
+      : next ? `<p>Sigue</p><h2>${esc(next.t)}</h2>${next.n ? `<p class="hn">${esc(next.n)}</p>` : ''}<div class="hleft"><strong>${tm(next.a)}</strong><span>${next.a - m <= 60 ? `En ${next.a - m} min` : ''}</span></div>` : m === undefined ? '' : `<h2>Terminamos por hoy</h2>`;
+    return `<div class="ph d${d.n}"><img src="icons/koi.png" alt=""><span class="pill">Día ${d.n}</span><h1>${esc(d.theme)}</h1><strong class="clock" id="clock">${tm(mins())}</strong><div class="tools"><button class="btn alt" data-a="full">Pantalla completa</button><button class="btn alt" data-a="hmode" data-m="ayudantes">Salir</button></div></div>
+    ${main ? `<div class="hnow k${(cur || next)?.k || 'o'}">${main}</div>` : ''}<ol class="hrow">${l.map(b => `<li class="k${b.k}${b === cur ? ' cur' : m >= b.b ? ' past' : ''}"><span>${tm(b.a)} a ${tm(b.b)}</span><b>${esc(b.t)}</b></li>`).join('')}</ol>`;
+  }
+  const late = endOf(l.length ? l : PLAN[d.n]) - endOf(PLAN[d.n]);
+  return `<div class="lhead"><h1>Horario</h1>${dayPills()}<div class="tog" role="group" aria-label="Modo"><button data-a="hmode" data-m="ayudantes" aria-pressed="true">Editar</button><button data-a="hmode" data-m="proyector" aria-pressed="false">Proyector</button></div></div>${dayWarn()}
+  ${late > 0 ? `<div class="warn hw"><span>El día termina a las ${tm(endOf(l))}, ${dur(late)} después de lo planificado.</span></div>` : ''}
+  <p class="how">Con −5 y +5 cambia cuánto dura un bloque y se corre todo lo que sigue. Toca el nombre para editarlo.</p>
+  <ol class="hl">${l.map((b, i) => { const x = i && l.slice(0, i).find(o => o.b > b.a), D = `data-s="${esc(b.id)}"`; return `<li class="k${b.k}${b === cur ? ' cur' : ''}"><button class="hb" data-a="block" ${D} ${w}><span class="ht">${tm(b.a)} a ${tm(b.b)}</span><b>${esc(b.t)}</b><small>${dur(b.b - b.a)}${b.n ? ` · ${esc(b.n)}` : ''}</small>${b === cur ? `<em>Ahora, ${b.b - m === 1 ? 'queda' : 'quedan'} ${b.b - m} min</em>` : ''}${x ? `<em class="flag">Se cruza con ${esc(x.t)}</em>` : ''}</button><div class="pm"><button data-a="stretch" ${D} data-n="-5" aria-label="${esc(b.t)}: 5 minutos menos" ${w}>−5</button><button data-a="stretch" ${D} data-n="5" aria-label="${esc(b.t)}: 5 minutos más" ${w}>+5</button></div></li>`; }).join('')}</ol>${l.length ? '' : '<div class="empty">Este día no tiene bloques.</div>'}
+  <div class="acts" style="margin-top:14px"><button class="btn" data-a="block" data-s="" ${w}>Agregar bloque</button>${S1.at && JSON.stringify(l) !== JSON.stringify(PLAN[d.n]) ? `<button class="btn alt" data-a="hreset" ${w}>Volver al horario original</button>` : ''}</div>${S1.at ? `<p class="mut sm" style="margin-top:10px">Último cambio: ${esc(S1.by)}, ${dkey(S1.at) === dkey(now()) ? '' : dm(S1.at) + ' '}a las ${hm(S1.at)}.</p>` : ''}`;
+}
+function saveBlock() {
+  const d = dlg.data, v = i => $(i).value.trim(), t2 = x => /^\d\d:\d\d/.test(x) ? +x.slice(0, 2) * 60 + +x.slice(3, 5) : NaN, a = t2(v('bka')), b = t2(v('bkb')), t = v('bkt'), er = x => { $('bkerr').textContent = x; };
+  if (!t) return er('Falta el nombre.'); if (!(a >= 0 && b >= 0)) return er('Faltan las horas.'); if (b <= a) return er('El término tiene que ser después del inicio.');
+  let l = sched[d.day].l; const old = l.find(x => x.id === d.id); if (d.id && !old) { closeDlg(); return toast('Ese bloque ya no existe'); }
+  const nb = { id: d.id || 'x' + now().toString(36), a, b, t, n: v('bkn'), k: $('bkk').value };
+  if ($('bkpush').checked) l = old ? push(l, old.b, b - old.b, d.id) : push(l, a, b - Math.min(b, ...l.filter(x => x.a >= a).map(x => x.a)), '');
+  l = l.filter(x => x.id !== d.id).concat(nb); if (l.some(x => x.a < 0) || endOf(l) > 1439) return er('Con ese cambio el día se pasa de la medianoche.');
+  closeDlg(); saveSched(d.day, l.sort((x, y) => x.a - y.a || x.b - y.b), old ? 'Bloque cambiado' : 'Bloque agregado', `${t}, de ${tm(a)} a ${tm(b)}`);
+}
+
+/* ---------- Ayudantes ---------- */
+function addHelper(n) {      // devuelve el nombre que quedó, o '' si no se pudo
+  n = n.replace(/\s+/g, ' ').trim().slice(0, 20); if (!n || auth !== 'in') return ''; const same = helpers.find(h => norm(h.name) === norm(n)); if (same) return same.name;
+  const k = Object.keys(HELPERS).find(k => norm(HELPERS[k]) === norm(n)) || 'h' + now().toString(36) + Math.random().toString(36).slice(2, 5); if (HELPERS[k]) n = HELPERS[k];
+  setHelper(k, n, true); return n;
+}
+function setHelper(k, name, on) { const n = Math.max(now(), num(srv.config.ayudantes?.h?.[k]?.at) + 1); queue([{ path: 'config/ayudantes', create: true, at: n, guard: ['h', k, 'at'], set: [[['h', k], { name, on, at: n }]] }]); }
+const helperPick = () => helpers.map(h => `<button class="btn${who === h.name ? '' : ' alt'}" data-a="iam" data-n="${esc(h.name)}">${esc(h.name)}</button>`).join('');
+
 /* ---------- Pantalla: Equipos del día (sorteo del día, sin repetir compañeros) ---------- */
 const DN = () => Math.min(ui.day, 4);
 const KEY2 = (a, b) => a < b ? a + ',' + b : b + ',' + a;
@@ -363,10 +451,11 @@ function saveTrios(day, g, out) {
   return queue([{ path: 'config/trios-' + day, create: true, at: n, guard: ['at'], set: [[['g'], g.filter(x => x.length).map(x => x.join(','))], [['out'], out], [['by'], who], [['at'], n]] }]);
 }
 let spin = null, picked = null;
-const outNow = () => (ui.out?.d === ui.day ? ui.out.l : trios[ui.day]?.out || []).filter(id => S(id));
+const outNow = () => gone(ui.day).map(s => s.id);
 function startSpin() {
-  if (spin || !writable()) return; const day = ui.day, out = outNow(), ids = students.map(s => s.id).filter(id => !out.includes(id)); if (ids.length < 2) return toast('Faltan alumnos para sortear');
-  const g = draw(ids, day); picked = null; ui.out = null; saveTrios(day, g, out);
+  if (spin || !writable()) return; const day = ui.day; if (!rollDone(day)) return toast('Primero hay que pasar la lista', `Quedan ${unmarked(day).length} sin marcar.`);
+  const out = outNow(), ids = here(day).map(s => s.id); if (ids.length < 2) return toast('Se necesitan al menos 2 presentes');
+  const g = draw(ids, day); picked = null; saveTrios(day, g, out);
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return render(true);
   spin = { g, t0: now(), pool: ids.map(id => S(id)?.name || '') }; render(true); scrollTo(0, 0);
   const STEP = Math.min(380, 3800 / g.length), WAIT = 2000, t0 = performance.now(), iv = setInterval(() => {
@@ -376,25 +465,28 @@ function startSpin() {
   }, 80);
 }
 function vTrios() {
-  const top = dayPills() + dayWarn(), d = DAYS[ui.day - 1]; if (!students.length) return `<h1>Equipos</h1>${top}${nobody()}`;
+  const top = `<div class="frow">${flow('trios')}${dayPills()}</div>${dayWarn()}`, d = DAYS[ui.day - 1]; if (!students.length) return `<h1>Equipos</h1>${top}${nobody()}`;
   if (d.n === 5) return `<h1>Equipos</h1>${top}<div class="sec"><p>El viernes cada quien trabaja con su equipo del proyecto final.</p><div class="acts"><button class="btn" data-a="go" data-v="proyecto">Ver los equipos</button></div></div>`;
   const wheel = `<div class="wh${spin ? ' go' : ''}" aria-hidden="true"><div class="ws"></div><img src="icons/koi.png" alt=""></div>`;
   if (spin) return `<h1>Equipos del ${d.wd}</h1><div class="tw d${d.n}">${wheel}<div class="trs2">${spin.g.map((x, i) => `<section class="tr sp"><h3>Equipo ${i + 1}</h3>${x.map(() => '<span></span>').join('')}</section>`).join('')}</div></div>`;
-  const t = trios[d.n], out = outNow(), abs = `<details class="abs" ${ui.absOpen ? 'open' : ''}><summary data-a="absopen">¿Faltó alguien?${out.length ? ` (${out.length})` : ''}</summary><p class="sm">Toca a quienes no vinieron antes de girar.</p><div class="chips">${students.map(s => { const o = out.includes(s.id); return `<button class="chip${o ? ' on' : ''}" data-a="absent" data-s="${esc(s.id)}" aria-pressed="${o}" ${off()}>${esc(s.name)}</button>`; }).join('')}</div></details>`;
-  const k = sizeOf(d.n), np = students.length - out.length, size = `<div class="stp"><b>Personas por equipo</b><div><button data-a="size" data-n="${k - 1}" data-s="menos" aria-label="Menos" ${k > 2 ? off() : 'disabled'}>−</button><strong id="size">${k}</strong><button data-a="size" data-n="${k + 1}" data-s="mas" aria-label="Más" ${k < 10 ? off() : 'disabled'}>+</button></div><span class="sm" id="plan">${np} ${np === 1 ? 'alumno' : 'alumnos'}: ${np ? plan(np, k) : 'nadie'}${t ? '. Se aplica al sortear de nuevo.' : ''}</span></div>`;
-  const go1 = `<button class="btn spinb" data-a="spin" ${off()}>${t ? 'Sortear de nuevo' : 'Girar la ruleta'}</button>`;
-  if (!t) return `<h1>Equipos del ${d.wd}</h1>${top}<div class="tw one d${d.n}">${wheel}<div><p class="lead">${d.n === 4 ? 'El jueves eligen ellos. Si prefieren, también se puede sortear.' : 'La ruleta evita repetir compañeros de otros días.'}</p>${size}${go1}${abs}</div></div>`;
-  const inG = new Set(t.g.flat()), loose = students.filter(s => !inG.has(s.id)), rp = repeats(t.g, met(d.n)), nm = id => S(id).name;
+  const t = trios[d.n], out = gone(d.n), miss = unmarked(d.n).length, np = here(d.n).length;
+  if (!t && miss) return `<h1>Equipos del ${d.wd}</h1>${top}<div class="tw one d${d.n} locked">${wheel}<div><p class="lead"><b>Primero hay que pasar la lista del ${d.wd}.</b></p><p>${miss === students.length ? 'La ruleta arma los equipos solo con quienes vinieron.' : `Quedan ${miss} sin marcar.`}</p><p style="margin-top:14px"><button class="btn spinb" data-a="flow" data-k="asistencia">Pasar lista</button></p></div></div>`;
+  const k = sizeOf(d.n), size = `<div class="stp"><b>Personas por equipo</b><div><button data-a="size" data-n="${k - 1}" data-s="menos" aria-label="Menos" ${k > 2 ? off() : 'disabled'}>−</button><strong id="size">${k}</strong><button data-a="size" data-n="${k + 1}" data-s="mas" aria-label="Más" ${k < 10 ? off() : 'disabled'}>+</button></div><span class="sm" id="plan">${np} ${np === 1 ? 'presente' : 'presentes'}: ${np ? plan(np, k) : 'nadie'}${t ? '. Se aplica al sortear de nuevo.' : ''}</span></div>`;
+  const go1 = miss ? `<div><p class="sm b6">Para sortear de nuevo hay que completar la lista: ${miss === 1 ? 'queda 1' : `quedan ${miss}`} sin marcar.</p><button class="btn alt" data-a="flow" data-k="asistencia">Pasar lista</button></div>` : `<button class="btn spinb" data-a="spin" ${off()}>${t ? 'Sortear de nuevo' : 'Girar la ruleta'}</button>`;
+  const abs = out.length ? `<p class="abs sm"><b>${out.length === 1 ? 'Ausente' : 'Ausentes'}:</b> ${esc(list(out.map(s => s.name)))}</p>` : '';
+  if (!t) return `<h1>Equipos del ${d.wd}</h1>${top}<div class="tw one d${d.n}">${wheel}<div><p class="lead">${d.n === 4 ? 'El jueves trabajan con su equipo del proyecto. Si prefieren, también se puede sortear.' : 'La ruleta evita repetir compañeros de otros días.'}</p>${size}${go1}${abs}</div></div>`;
+  const inG = new Set(t.g.flat()), loose = students.filter(s => !inG.has(s.id) && !out.includes(s)), left = out.filter(s => inG.has(s.id)), rp = repeats(t.g, met(d.n)), nm = id => S(id).name;
   const p = id => `<button class="${picked === id ? 'sel' : ''}" data-a="swap" data-s="${esc(id)}" aria-pressed="${picked === id}" ${off()}>${esc(nm(id))}</button>`;
   return `<div class="lhead"><h1>Equipos del ${d.wd}</h1>${wide.matches ? '<button class="btn alt" data-a="full">Pantalla completa</button>' : ''}</div>${top}
   ${rp.length ? `<div class="att" style="margin-bottom:12px"><span><b>Se repiten:</b> ${esc(rp.slice(0, 4).map(([a, b]) => `${nm(a)} con ${nm(b)}`).join('; '))}${rp.length > 4 ? ` y ${rp.length - 4} parejas más` : ''}</span></div>` : ''}
+  ${left.length ? `<div class="att" style="margin-bottom:12px"><span><b>${left.length === 1 ? 'Está ausente' : 'Están ausentes'} y ${left.length === 1 ? 'sigue' : 'siguen'} en un equipo:</b> ${esc(list(left.map(s => s.name)))}</span><button data-a="dropgone" ${off()}><b>Sacar de los equipos</b></button></div>` : ''}
   <p class="how">${picked && S(picked) ? `<b>${esc(nm(picked))}:</b> toca a otra persona para intercambiarlas, o un equipo para moverla ahí.` : 'Para un cambio, toca a una persona.'}</p>
   <div class="trs2 d${d.n}">${t.g.map((x, i) => `<section class="tr"><h3>${picked && !x.includes(picked) ? `<button data-a="moveto" data-i="${i}">Mover al equipo ${i + 1}</button>` : `Equipo ${i + 1}`}</h3>${x.map(p).join('')}</section>`).join('')}</div>
   ${loose.length ? `<div class="loose"><b>Sin equipo</b>${loose.map(s => p(s.id)).join('')}</div>` : ''}<div class="again2">${size}${go1}${abs}</div>`;
 }
-function changeTrio(f) { const t = trios[ui.day]; if (!t || !writable()) return; const g = t.g.map(x => x.slice()); f(g); const inG = new Set(g.flat()); picked = null; saveTrios(ui.day, g, students.map(s => s.id).filter(id => !inG.has(id) && t.out.includes(id))); }
+function changeTrio(f) { const t = trios[ui.day]; if (!t || !writable()) return; const g = t.g.map(x => x.slice()); f(g); picked = null; saveTrios(ui.day, g, outNow()); }
 const triosNow = m => trios[today().camp ? today().day : m.day]?.g || [];
-const trioBtn = () => `<button class="btn alt trb" data-a="go" data-v="trios">${trios[ui.day] ? `Ver equipos del ${DAYS[ui.day - 1].wd}` : 'Sortear equipos'}</button>`;
+const trioBtn = () => `<button class="btn alt trb" data-a="go" data-v="${trios[ui.day] || rollDone(ui.day) ? 'trios' : 'asistencia'}">${trios[ui.day] ? `Ver equipos del ${DAYS[ui.day - 1].wd}` : rollDone(ui.day) ? 'Sortear equipos' : 'Pasar lista'}</button>`;
 
 /* ---------- Pantalla: Ajustes ---------- */
 function logItems() {
@@ -413,17 +505,18 @@ let shown = [], installEv = null, openUntil = 0, keyErr = '';
 function vAj() {
   const w = off(), cur = ['historial', 'borrar'].includes(ui.aj) ? ui.aj : 'general'; let r;
   if (cur === 'historial') { shown = logItems(); r = `<div class="sec"><h2>Últimas acciones</h2>${shown.length ? `<ul class="log">${shown.map((x, i) => `<li><span class="mut sm">${dkey(x.at) === dkey(now()) ? '' : dm(x.at) + ' '}${hm(x.at)}</span><span><b>${esc(x.by)}</b> ${esc(logText(x))}</span><button data-a="logundo" data-i="${i}" data-at="${x.at}" ${w}>Deshacer</button></li>`).join('')}</ul>` : '<p class="mut">Aún no hay acciones.</p>'}</div>`; }
-  else if (cur === 'borrar') r = `<div class="sec narrow">${now() < openUntil ? `<div class="danger"><h2>Borrar todos los sellos</h2><p>Úsalo después de practicar. Deja en cero sellos, premios entregados y componentes del proyecto final. Los nombres y equipos se mantienen.</p><div><button class="btn bad" data-a="reset" ${w}>Borrar todos los sellos</button></div>${num(conf.resetAt) ? `<p class="sm">Último borrado: ${dm(conf.resetAt)} a las ${hm(conf.resetAt)}, por ${esc(conf.resetBy)}. <button class="back" data-a="unreset" ${w}>Recuperar lo borrado</button></p>` : ''}
+  else if (cur === 'borrar') r = `<div class="sec narrow">${now() < openUntil ? `<div class="danger"><h2>Borrar todos los sellos</h2><p>Úsalo después de practicar. Deja en cero sellos, asistencia, equipos del día, premios entregados y componentes del proyecto final. Se mantienen los nombres, los equipos del proyecto y el horario.</p><div><button class="btn bad" data-a="reset" ${w}>Borrar todos los sellos</button></div>${num(conf.resetAt) ? `<p class="sm">Último borrado: ${dm(conf.resetAt)} a las ${hm(conf.resetAt)}, por ${esc(conf.resetBy)}. <button class="back" data-a="unreset" ${w}>Recuperar lo borrado</button></p>` : ''}
     <hr><h2>Terminar el camp</h2><p>Elimina de la base de datos a todos los alumnos, equipos y sellos. No se puede deshacer.</p><div><button class="btn bad" data-a="end" ${w}>Eliminar los datos</button></div></div><div class="acts"><button class="btn alt" data-a="lock">Bloquear</button></div>` : `<div class="danger"><h2>Zona bloqueada</h2><p>Desde aquí se borran los datos de todos. Escribe la clave del camp para abrirla por 2 minutos.</p><form id="unlock" class="addf"><input type="password" id="key2" autocomplete="off" aria-label="Clave del camp" ${w}><button class="btn" id="key2go" ${w}>Abrir</button></form><p class="err" id="kerr" role="alert">${esc(keyErr)}</p>${Store.mode === 'demo' ? '<p class="sm mut">En el modo demo la clave es demo.</p>' : ''}</div>`}</div>`;
   else r = `<div class="set"><div><div class="sec"><h2>Respaldo</h2><p>Guarda uno al cerrar cada día. Contiene los nombres: no lo subas a GitHub.</p><div class="acts"><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button><button class="btn alt" data-a="exp" data-k="csv">Planilla CSV</button></div><label class="f">Recuperar un respaldo<input type="file" id="imp" data-c="imp" accept=".json,application/json" ${w}></label></div></div>
-    <div><div class="sec"><h2>Aviso de rato sin sellos</h2><p>En la vista En vivo aparece quien pase este tiempo sin sellos nuevos, solo entre 10:15 y 11:30 de lunes a jueves.</p><label class="f" style="max-width:220px">Minutos<select id="stuck" data-c="stuck" ${w}>${[10, 15, 20, 25, 30, 40].map(n => `<option ${n === stuckMin() ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <div><div class="sec"><h2>Ayudantes</h2><p>Para entrar, usan la misma clave del camp y eligen su nombre.</p><div class="hp">${helpers.map(h => `<div><b>${esc(h.name)}</b>${h.name === who ? '<span class="mut sm">Este dispositivo</span>' : `<button class="btn rm" data-a="rmhelp" data-s="${esc(h.id)}" aria-label="Quitar a ${esc(h.name)}" ${w}>Quitar</button>`}</div>`).join('')}</div><form id="addhelp" class="addf"><input type="text" id="helpname" maxlength="20" autocomplete="off" placeholder="Nombre" aria-label="Nombre del ayudante" ${w}><button class="btn" ${w}>Agregar</button></form></div>
+    <div class="sec"><h2>Aviso de rato sin sellos</h2><p>En la vista En vivo aparece quien pase este tiempo sin sellos nuevos, solo durante los bloques de tipo Misiones del Horario. No cuenta a quienes están ausentes.</p><label class="f" style="max-width:220px">Minutos<select id="stuck" data-c="stuck" ${w}>${[10, 15, 20, 25, 30, 40].map(n => `<option ${n === stuckMin() ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <div class="sec"><h2>Este dispositivo</h2><div class="acts">${installEv ? '<button class="btn" data-a="install">Instalar la app</button>' : ''}<button class="btn alt" data-a="who">Cambiar quién eres</button><button class="btn alt" data-a="logout">${Store.mode === 'demo' ? 'Salir del modo demo' : 'Cerrar sesión'}</button></div><p class="mut sm">Versión ${esc(VERSION)}</p></div></div></div>`;
   return `<h1>Ajustes</h1>${tabs(cur, 'aj', [['general', 'General'], ['historial', 'Historial'], ['borrar', 'Borrar datos']])}${r}`;
 }
-const backup = () => ({ app: 'sellos-del-camp', v: 2, savedAt: now(), teams: teams.map(({ id, name, order, note, finals }) => ({ id, name, order, note, finals })), students: students.map(({ id, name, team, order, stamps, prizes, trophies }) => ({ id, name, team, order, stamps, prizes, trophies })) });
+const backup = () => ({ app: 'sellos-del-camp', v: 3, savedAt: now(), roll, teams: teams.map(({ id, name, order, note, finals }) => ({ id, name, order, note, finals })), students: students.map(({ id, name, team, order, stamps, prizes, trophies }) => ({ id, name, team, order, stamps, prizes, trophies })) });
 function csv() {
   const q = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  return '\ufeff' + [['Alumno', 'Equipo del proyecto', 'Total', ...MISSIONS.map(m => `Día ${m.day}: ${m.n}`)], ...students.map(s => [s.name, T(s.team)?.name || '', s.total, ...MISSIONS.map(m => has(s, m.id) ? 1 : 0)])].map(r => r.map(q).join(';')).join('\r\n');
+  return '\ufeff' + [['Alumno', 'Equipo del proyecto', 'Total', ...DAYS.map(d => `Asistencia ${d.wd}`), ...MISSIONS.map(m => `Día ${m.day}: ${m.n}`)], ...students.map(s => [s.name, T(s.team)?.name || '', s.total, ...DAYS.map(d => ({ true: 'Presente', false: 'Ausente' })[roll[d.n][s.id]] || ''), ...MISSIONS.map(m => has(s, m.id) ? 1 : 0)])].map(r => r.map(q).join(';')).join('\r\n');
 }
 function save(kind) {
   const d = new Date(), name = `sellos-${dkey(d)}-${p2(d.getHours())}${p2(d.getMinutes())}.${kind}`, data = kind === 'csv' ? csv() : JSON.stringify(backup());
@@ -440,27 +533,28 @@ function openDlg(d) { dlg.data = d; dlgHtml = ''; drawDlg(); if (dlg.data && !dl
 function closeDlg() { dlg.data = null; if (dlg.open) dlg.close(); }
 dlg.addEventListener('close', () => { if (mustAnswer()) dlg.showModal(); else { dlg.data = null; render(); } });
 dlg.addEventListener('cancel', e => { if (mustAnswer()) e.preventDefault(); });
-dlg.addEventListener('click', e => { if (e.target === dlg && now() > dlgShield && !mustAnswer() && !['word', 'team'].includes(dlg.data?.k)) dlg.close(); });
+dlg.addEventListener('click', e => { if (e.target === dlg && now() > dlgShield && !mustAnswer() && !['word', 'team', 'block'].includes(dlg.data?.k)) dlg.close(); });
 const WORDS = {
-  BORRAR: { t: 'Borrar todos los sellos', p: 'Los nombres y equipos se mantienen.', y: 'Borrar sellos' },
+  BORRAR: { t: 'Borrar todos los sellos', p: 'También se borran la asistencia y los equipos del día. Los nombres y los equipos del proyecto se mantienen.', y: 'Borrar sellos' },
   TERMINAR: { t: 'Eliminar los datos del camp', p: 'Se eliminan alumnos, equipos y sellos para siempre, en todos los dispositivos.', y: 'Eliminar todo' }
 };
 const again = d => (ui.last || []).filter(id => { const s = S(id); return s && !has(s, d.m); });
 function drawDlg() {
   const d = dlg.data; if (!d) return; let h = ''; const cancel = '<button class="btn alt" data-a="close">Cancelar</button>';
-  if (d.k === 'who') h = `<h2 id="dlgt">¿Quién eres?</h2><p>Tu nombre queda junto a cada sello que pongas desde este dispositivo.</p><div class="pick">${['Mati', 'Coni', 'Queso', 'Otro'].map(n => `<button class="btn${who === n ? '' : ' alt'}" data-a="iam" data-n="${n}">${n}</button>`).join('')}</div>`;
+  if (d.k === 'who') h = `<h2 id="dlgt">¿Quién eres?</h2><p>Tu nombre queda junto a cada sello que pongas desde este dispositivo.</p><div class="pick" id="pick">${helperPick()}</div><form id="newhelp"><label class="f">¿No estás en la lista? Escribe tu nombre<span class="addf"><input type="text" id="helpme" maxlength="20" autocomplete="off"><button class="btn">Agregarme</button></span></label></form>`;
   if (d.k === 'seal') {
     const m = M[d.m], free = students.filter(s => !has(s, m.id)), had = students.filter(s => has(s, m.id)); d.sel = d.sel.filter(id => free.some(s => s.id === id));
     const n = d.sel.length, l = again(d), offer = l.length && MINUS(l, d.sel).length;
     h = `<div class="d${m.day}"><div><p><span class="pill">Día ${m.day}</span>${today().camp && today().day !== m.day ? ` hoy es Día ${today().day}` : ''}</p><h2 id="dlgt" style="margin-top:6px">${esc(m.n)}</h2></div>
     ${offer ? `<button class="btn alt again" data-a="again">Los mismos de recién: ${esc(names(l.map(i => S(i).name)))}</button>` : ''}
     ${free.length && triosNow(m).length ? `<div class="tsc" role="group" aria-label="Elegir un equipo de hoy">${triosNow(m).map((x, i) => { const f = x.filter(id => !has(S(id), m.id)); return f.length ? `<button data-a="trio" data-s="t${i}" data-i="${i}" class="${f.every(id => d.sel.includes(id)) ? 'sel' : ''}"><b>Equipo ${i + 1}</b>${esc(list(f.map(id => S(id).name)))}</button>` : ''; }).join('')}</div>` : ''}
-    ${free.length ? `<div class="grid">${free.map(s => { const on = d.sel.includes(s.id); return `<button class="${on ? 'sel' : ''}" data-a="tick" data-s="${esc(s.id)}" aria-pressed="${on}">${on ? CHECK : ''}<span>${esc(s.name)}</span></button>`; }).join('')}</div>` : '<p><b>Todos ya tienen este sello.</b></p>'}
+    ${free.length ? `<div class="grid">${free.map(s => { const on = d.sel.includes(s.id); return `<button class="${on ? 'sel' : ''}" data-a="tick" data-s="${esc(s.id)}" aria-pressed="${on}">${on ? CHECK : ''}<span>${esc(s.name)}${goneToday(s) ? '<small>Ausente</small>' : ''}</span></button>`; }).join('')}</div>` : '<p><b>Todos ya tienen este sello.</b></p>'}
     ${had.length ? `<details ${d.had ? 'open' : ''}><summary data-a="had">Ya lo tienen (${had.length})</summary><p class="sm">${esc(list(had.map(s => s.name)))}. Para corregir, entra a Alumnos.</p></details>` : ''}
     <div class="foot">${free.length ? `<button class="btn seal" id="seal" data-a="seal" ${n && writable() ? '' : 'disabled'}>${!n ? 'Elige a quiénes sellar' : n === 1 ? `Sellar a ${esc(S(d.sel[0]).name)}` : `Sellar a ${n}`}</button>` : ''}<button class="btn alt" data-a="close">Cerrar</button></div></div>`;
   }
   if (d.k === 'team') h = `<h2 id="dlgt">${d.team ? 'Editar equipo' : 'Crear equipo'}</h2><label class="f">Nombre del equipo<input type="text" id="tmname" maxlength="24" value="${esc(d.name)}" autocomplete="off"></label><label class="f">Proyecto (opcional)<input type="text" id="tmnote" maxlength="80" value="${esc(d.note)}" autocomplete="off"></label><p class="b6">Integrantes (${d.sel.length})</p>
     <div class="grid d5">${students.map(s => { const on = d.sel.includes(s.id), o = s.team && s.team !== d.team ? T(s.team) : null; return `<button class="${on ? 'sel' : ''}" data-a="tick" data-s="${esc(s.id)}" aria-pressed="${on}">${on ? CHECK : ''}<span>${esc(s.name)}${o ? `<small>${esc(o.name)}</small>` : ''}</span></button>`; }).join('')}</div>${d.team ? `<div><button class="btn rm" data-a="rmteam">Quitar este equipo</button></div>` : ''}<div class="foot"><button class="btn seal" data-a="saveteam">Guardar</button>${cancel}</div>`;
+  if (d.k === 'block') { const b = d.b, z = m => p2(Math.floor(m / 60)) + ':' + p2(m % 60); h = `<h2 id="dlgt">${d.id ? 'Editar bloque' : 'Agregar bloque'}</h2><label class="f">Nombre<input type="text" id="bkt" maxlength="40" value="${esc(b.t)}" autocomplete="off"></label><div class="two2"><label class="f">Inicio<input type="time" id="bka" value="${z(b.a)}"></label><label class="f">Término<input type="time" id="bkb" value="${z(b.b)}"></label></div><label class="f">Tipo<select id="bkk">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}" ${k === b.k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="f">Detalle (opcional)<input type="text" id="bkn" maxlength="80" value="${esc(b.n)}" autocomplete="off"></label><label class="show"><input type="checkbox" id="bkpush" checked>Correr también lo que sigue</label><p class="err" id="bkerr" role="alert"></p>${d.id ? '<div><button class="btn rm" data-a="rmblock">Quitar este bloque</button></div>' : ''}<div class="foot"><button class="btn seal" data-a="saveblock">Guardar</button>${cancel}</div>`; }
   if (d.k === 'ask') h = `<h2 id="dlgt">${esc(d.t)}</h2><p>${esc(d.p)}</p><div class="acts"><button class="btn${d.bad ? ' bad' : ''}" data-a="yes">${esc(d.y)}</button>${cancel}</div>`;
   if (d.k === 'word') { const w = WORDS[d.w]; h = `<h2 id="dlgt">${w.t}</h2><p>${w.p}</p><p class="b6">1. Guarda un respaldo</p><div><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button></div><p id="saved" class="sm b6"></p><label class="f">2. Escribe ${d.w} para confirmar<input type="text" id="bword" autocomplete="off" autocapitalize="characters"></label><div class="acts"><button class="btn bad" id="bgo" data-a="doword" disabled>${w.y}</button>${cancel}</div>`; }
   if (d.k === 'copy') h = `<h2 id="dlgt">Archivo listo</h2><p>Busca <b>${esc(d.name)}</b> en tus descargas. Si no aparece, copia el texto y guárdalo en un documento.</p><textarea id="ctext" rows="5" readonly aria-label="Contenido del archivo">${esc(d.text)}</textarea><div class="acts"><button class="btn" data-a="copy">Copiar</button><button class="btn alt" data-a="close">Cerrar</button></div>`;
@@ -494,6 +588,11 @@ document.addEventListener('submit', async e => {
     const x = addNames([n]); if (x.dup.length) toast(`Ya hay alguien llamado ${n}`, 'Agrega una inicial para distinguirlos.'); else { i.value = ''; toast(`${n} quedó en la lista`); }
     return i.focus();
   }
+  if (e.target.id === 'newhelp') { const n = addHelper($('helpme').value); if (!n) return; who = n; LS.set(P + 'who', who); closeDlg(); return render(true); }
+  if (e.target.id === 'addhelp') {
+    const v = $('helpname').value.trim(); if (!v || !writable()) return; const dup = helpers.some(h => norm(h.name) === norm(v)), n = addHelper(v);
+    if (dup) return toast(`${n} ya está en la lista`); $('helpname').value = ''; lastHtml = ''; render(true); $('helpname').focus(); return toast(`${n} quedó en la lista`, 'Entra con la misma clave del camp.');
+  }
   if (e.target.id === 'unlock') {
     const b = $('key2go'), v = $('key2').value.trim(); if (!v || b.disabled) return; b.disabled = true; keyErr = '';
     try { await Store.check(v); openUntil = now() + 120000; setTimeout(() => render(true), 120500); } catch (x) { keyErr = x.code === 'network-request-failed' ? 'Sin señal no se puede comprobar la clave.' : loginText(x.code); }
@@ -513,14 +612,14 @@ function render(force) {
   paintGate(); if (auth !== 'in') return;
   const t = today(), k = dkey(now()); if (ui.day === null || ui.dayOn !== k) { ui.day = t.day; ui.dayOn = k; }
   paintStatus(); $('who').textContent = who || '¿Quién eres?';
-  for (const b of $('nav').children) if (b.dataset.v === ui.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-  document.body.classList.toggle('proj', ui.view === 'en-vivo' && ui.mode === 'proyector');
+  for (const b of [...$('nav').children, $('gear')]) if (b.dataset.v === (ui.view === 'trios' ? 'asistencia' : ui.view)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  document.body.classList.toggle('proj', /proyector$/.test(hashOf()));
   try { sessionStorage.setItem(P + 'ui', JSON.stringify(ui)); } catch (e) {}
   if (down && !force) { waiting = true; return; }          // no redibujar bajo un dedo apoyado
-  if (dlg.data && !['word', 'copy', 'team'].includes(dlg.data.k)) drawDlg();
+  if (dlg.data && !['word', 'copy', 'team', 'block'].includes(dlg.data.k)) { if (dlg.data.k === 'who' && $('pick')) { const l = helperPick(); if ($('pick').innerHTML !== l) $('pick').innerHTML = l; } else drawDlg(); }
   if (typing() && !force) { waiting = true; if (['addname', 'paste'].includes(document.activeElement.id) && $('edlist')) { const l = editList(); if ($('edlist').innerHTML !== l) $('edlist').innerHTML = l; } return; }      // no tocar un campo en uso
   waiting = false;
-  const h = ({ sellar: vSellar, 'en-vivo': vVivo, alumnos: vEst, proyecto: vProy, trios: vTrios, ajustes: vAj }[ui.view] || vSellar)();
+  const h = ({ sellar: vSellar, 'en-vivo': vVivo, alumnos: vEst, proyecto: vProy, trios: vTrios, asistencia: vRoll, horario: vHor, ajustes: vAj }[ui.view] || vSellar)();
   if (h === lastHtml) return; lastHtml = h;
   const a = document.activeElement, ds = a?.closest?.('#main') && a.dataset, key = ds && Object.entries(ds).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join('');
   $('main').innerHTML = h; if (key) $('main').querySelector(key)?.focus({ preventScroll: true });
@@ -529,17 +628,17 @@ addEventListener('pointerdown', () => { down = true; }, true);
 for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => setTimeout(() => { down = false; if (waiting) setTimeout(render, 30); }), true);
 addEventListener('focusout', () => setTimeout(() => waiting && render()));
 wide.addEventListener('change', () => render(true));
-const hashOf = () => ui.view === 'en-vivo' && ui.mode === 'proyector' ? 'proyector' : ui.view;
+const hashOf = () => ui.view === 'en-vivo' && ui.mode === 'proyector' ? 'proyector' : ui.view === 'horario' && ui.hmode === 'proyector' ? 'horario-proyector' : ui.view;
 const setHash = () => { try { history.replaceState(null, '', location.pathname + location.search + '#' + hashOf()); } catch (e) {} };
 function go(v) {
-  if (v === 'proyector') { v = 'en-vivo'; ui.mode = 'proyector'; } else if (v === 'en-vivo') ui.mode = 'ayudantes';
-  if (!['sellar', 'en-vivo', 'alumnos', 'proyecto', 'trios', 'ajustes'].includes(v)) v = innerWidth >= 900 ? 'en-vivo' : 'sellar';
+  if (v === 'proyector') { v = 'en-vivo'; ui.mode = 'proyector'; } else if (v === 'en-vivo') ui.mode = 'ayudantes'; else if (v === 'horario-proyector') { v = 'horario'; ui.hmode = 'proyector'; } else if (v === 'horario') ui.hmode = 'ayudantes';
+  if (!['sellar', 'en-vivo', 'alumnos', 'proyecto', 'trios', 'asistencia', 'horario', 'ajustes'].includes(v)) v = innerWidth >= 900 ? 'en-vivo' : 'sellar';
   if (v !== 'ajustes') openUntil = 0; if (v !== 'trios') picked = null;
   const ch = ui.view !== v; ui.view = v; setHash(); render(true); if (ch) scrollTo(0, 0); awake();
 }
 addEventListener('hashchange', () => go(location.hash.slice(1)));
 let lock = null;
-async function awake() { try { if (hashOf() === 'proyector' && !document.hidden) lock = lock && !lock.released ? lock : await navigator.wakeLock?.request('screen'); else if (lock) { await lock.release(); lock = null; } } catch (e) {} }
+async function awake() { try { if (/proyector$/.test(hashOf()) && !document.hidden) lock = lock && !lock.released ? lock : await navigator.wakeLock?.request('screen'); else if (lock) { await lock.release(); lock = null; } } catch (e) {} }
 
 /* ---------- Acciones ---------- */
 const ACT = {
@@ -552,8 +651,17 @@ const ACT = {
   had: () => { dlg.data.had = !dlg.data.had; },
   spin: () => trios[ui.day] ? openDlg({ k: 'ask', t: '¿Sortear de nuevo?', p: `Se reemplazan los equipos del ${DAYS[ui.day - 1].wd}.`, y: 'Sortear', f: startSpin }) : startSpin(),
   size: b => { const n = +b.dataset.n; if (n >= 2 && n <= 10) setPlain('config/app', 'size' + ui.day, n, true); },
-  absopen: () => { ui.absOpen = !ui.absOpen; render(true); },
-  absent: b => { const l = outNow().slice(), i = l.indexOf(b.dataset.s); i < 0 ? l.push(b.dataset.s) : l.splice(i, 1); ui.out = { d: ui.day, l }; render(true); },
+  flow: b => { go(b.dataset.k); scrollTo(0, 0); },
+  roll: b => { const on = b.dataset.k === 'p', id = b.dataset.s; if (roll[ui.day][id] !== on) setRoll(ui.day, [[id, on]]); },
+  rollall: b => { const day = ui.day, on = b.dataset.k === 'p', l = unmarked(day).map(s => s.id); setRoll(day, l.map(id => [id, on])); toast(l.length === 1 ? '1 alumno marcado' : `${l.length} alumnos marcados`, on ? 'Presentes' : 'Ausentes', () => setRoll(day, l.filter(id => roll[day][id] === on).map(id => [id, null])), day); },
+  dropgone: () => { const l = outNow(); changeTrio(g => g.forEach((x, i) => { g[i] = x.filter(id => !l.includes(id)); })); },
+  hmode: b => { if (b.dataset.m !== 'proyector' && document.fullscreenElement) document.exitFullscreen().catch(() => {}); ui.hmode = b.dataset.m; setHash(); render(true); scrollTo(0, 0); awake(); },
+  stretch: b => stretch(ui.day, b.dataset.s, +b.dataset.n),
+  block: b => { const l = sched[ui.day].l, x = l.find(x => x.id === b.dataset.s), e = Math.min(l.length ? endOf(l) : 570, 1420); openDlg({ k: 'block', day: ui.day, id: x?.id || '', b: x || { a: e, b: e + 15, t: '', n: '', k: 'o' } }); },
+  saveblock: saveBlock,
+  rmblock: () => { const d = dlg.data, l = sched[d.day].l, x = l.find(x => x.id === d.id); closeDlg(); if (x) saveSched(d.day, l.filter(y => y !== x), `${x.t} quitado`, 'Los demás bloques no cambian de hora.'); },
+  hreset: () => { const day = ui.day; openDlg({ k: 'ask', t: '¿Volver al horario original?', p: `Se quitan los cambios del ${DAYS[day - 1].wd}.`, y: 'Volver', f: () => saveSched(day, PLAN[day], 'Horario original') }); },
+  rmhelp: b => { const h = helpers.find(h => h.id === b.dataset.s); if (!h) return; setHelper(h.id, h.name, false); toast(`${h.name} salió de la lista`, 'Los sellos que puso se mantienen.', () => setHelper(h.id, h.name, true)); },
   swap: b => { const id = b.dataset.s; if (!picked || picked === id) { picked = picked === id ? null : id; return render(true); }
     const a = picked; changeTrio(g => { const f = x => g.findIndex(y => y.includes(x)), i = f(a), j = f(id), pi = i < 0 ? -1 : g[i].indexOf(a), pj = j < 0 ? -1 : g[j].indexOf(id); if (i >= 0) g[i][pi] = id; if (j >= 0) g[j][pj] = a; }); },
   moveto: b => { const a = picked, i = +b.dataset.i; changeTrio(g => { const t = g[i]; g.forEach(x => { const k = x.indexOf(a); if (k >= 0) x.splice(k, 1); }); t.push(a); }); },
@@ -644,8 +752,10 @@ async function importFile(inp) {
   const add = (col, x, field, ok) => { const cur = col === 'students' ? S(x?.id) : T(x?.id); if (!cur) return; for (const k in obj(x[field])) { const e = x[field][k]; if (!ok(k) || e?.on !== true || cur[field][k]?.on) continue; const n = Math.max(num(e.at), num(latest(srv[col][x.id]?.[field]?.[k], 0)?.at) + 1, rst + 1); out.push({ path: col + '/' + x.id, at: n, guard: [field, k, dev, 'at'], set: [[[field, k, dev], { on: true, by: String(e.by ?? '').slice(0, 20), at: n }]] }); } };
   for (const s of b.students) { add('students', s, 'stamps', k => M[k]); add('students', s, 'prizes', k => PRIZES.some(p => p.k === k)); add('students', s, 'trophies', k => C[k]); }
   for (const t of Array.isArray(b.teams) ? b.teams : []) add('teams', t, 'finals', k => C[k]);
-  if (!out.length && !docs.length) return toast('No hay nada que recuperar', 'Todo lo del respaldo ya está marcado.');
-  openDlg({ k: 'ask', t: 'Recuperar respaldo', p: `Respaldo del ${dm(num(b.savedAt))}. Se agregan ${out.length} marcas y ${docs.length} alumnos o equipos que hoy no están. No se quita ni se cambia nada más.`, y: 'Recuperar', f: () => { if (!writable()) return; if (docs.length) Store.addMany(docs).catch(e => { problem = e.code; render(); }); const g = {}; out.forEach(o => (g[o.path] ??= []).push(o)); for (const k in g) queue(g[k]); toast('Respaldo recuperado'); } });
+  const back = new Set([...students.map(s => s.id), ...docs.map(x => x[0].split('/')[1])]), rl = [];
+  for (const { n: d } of DAYS) for (const [id, on] of Object.entries(obj(obj(b.roll)[d]))) if (back.has(id) && typeof on === 'boolean' && roll[d][id] === undefined) rl.push([d, id, on]);
+  if (!out.length && !docs.length && !rl.length) return toast('No hay nada que recuperar', 'Todo lo del respaldo ya está marcado.');
+  openDlg({ k: 'ask', t: 'Recuperar respaldo', p: `Respaldo del ${dm(num(b.savedAt))}. Se agregan ${out.length} marcas y ${docs.length} alumnos o equipos que hoy no están${rl.length ? `, y ${rl.length} datos de asistencia` : ''}. No se quita ni se cambia nada más.`, y: 'Recuperar', f: () => { if (!writable()) return; if (docs.length) Store.addMany(docs).catch(e => { problem = e.code; render(); }); const g = {}; out.forEach(o => (g[o.path] ??= []).push(o)); for (const k in g) queue(g[k]); for (const { n: d } of DAYS) setRoll(d, rl.filter(x => x[0] === d).map(x => [x[1], x[2]])); toast('Respaldo recuperado'); } });
 }
 
 /* ---------- Versión nueva: se instala en segundo plano y se aplica solo si alguien toca Actualizar ---------- */
@@ -670,6 +780,7 @@ function armSlow() { if (slowT) return; slowT = setTimeout(() => { slowT = 0; if
 for (const e of ['online', 'offline']) addEventListener(e, () => render());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { compute(); render(); awake(); } });
 setInterval(() => { compute(); render(); }, 15000);
+let minute = -1; setInterval(() => { if (ui.view === 'horario' && mins() !== minute) { minute = mins(); render(); } }, 1000);   // el reloj proyectado cambia justo con el minuto
 const nav900 = matchMedia('(min-width:900px)'), place = () => nav900.matches ? $('navslot').append($('nav')) : $('upd').before($('nav')); nav900.addEventListener('change', place); place();
 if (Store.mode === 'demo') { $('demo').hidden = false; $('demo').innerHTML = `Modo demo: nada se comparte, los datos quedan solo en este navegador.${Store.configured ? ' <a href="./">Salir</a>' : ''}`; }
 compute(); go(ui.view ? hashOf() : location.hash.slice(1)); armSlow();
@@ -691,5 +802,5 @@ Store.start?.({
   },
   problem(code) { problem = code; render(true); }
 });
-window.SELLOS = { DAYS, MISSIONS, COMPS, PRIZES, VERSION, split };
+window.SELLOS = { DAYS, PLAN, MISSIONS, COMPS, PRIZES, VERSION, split };
 })();
