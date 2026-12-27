@@ -67,11 +67,11 @@ const CHECK = '<svg class="ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M
 /* ---------- Estado ---------- */
 const ui = { view: null, day: null, dayOn: null, mode: 'ayudantes', open: null, tab: 'lista', aj: 'general', q: '', student: null, paste: '', last: [] };
 try { Object.assign(ui, json(sessionStorage.getItem(P + 'ui')) || {}); } catch (e) {}
-let who = LS.get(P + 'who');
+let who = LS.get(P + 'who'); if (who === 'Máximo') { who = 'Queso'; LS.set(P + 'who', who); }
 let dev = LS.get(P + 'dev'); if (!dev) { dev = Math.random().toString(36).slice(2, 8); LS.set(P + 'dev', dev); }
 let auth = LS.get(P + 'dentro') ? 'in' : 'wait', ready = false, slow = false, problem = '', lsOk = true;
 const srv = { students: {}, teams: {}, config: {} }, fresh = { students: false, teams: false, config: false }, seen = { students: false, teams: false, config: false };
-let students = [], teams = [], conf = {}, byTeam = {};
+let students = [], teams = [], conf = {}, byTeam = {}, trios = {};
 
 /* ---------- Diario de cambios ----------
    Firestore guarda y reenvía los cambios sin señal. Este diario solo cuenta los pendientes y sirve de respaldo:
@@ -129,6 +129,8 @@ function compute() {
   const tid = new Set(teams.map(t => t.id));
   students = Object.entries(v.students).map(([id, s]) => ({ id, name: String(s.name ?? id), team: tid.has(s.team) ? s.team : '', order: num(s.order), stamps: live(s.stamps), prizes: live(s.prizes), trophies: live(s.trophies) }))
     .sort((a, b) => ABC.compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
+  trios = {}; const sid = new Set(students.map(s => s.id));
+  for (let d = 1; d < 5; d++) { const t = obj(v.config['trios-' + d]); if (num(t.at) > rst && Array.isArray(t.g)) { const g = t.g.map(x => String(x).split(',').filter(id => sid.has(id))).filter(x => x.length); if (g.length) trios[d] = { g, out: Array.isArray(t.out) ? t.out.map(String) : [], at: num(t.at) }; } }
   byTeam = {}; teams.forEach(t => { byTeam[t.id] = []; });
   for (const s of students) { s.total = MISSIONS.filter(m => has(s, m.id)).length; if (s.team) byTeam[s.team].push(s); }
 }
@@ -215,7 +217,7 @@ const wideM = m => `<button class="mini${full(m)}" data-a="m" data-m="${m.id}" $
 function vSellar() {
   const d = DAYS[ui.day - 1], top = dayPills() + dayWarn(); if (!students.length) return top + nobody();
   if (d.n === 5) { const l = due(); return `${top}<div class="sec"><h2>Viernes de feria</h2><p>Hoy no hay misiones nuevas. Para sellar una pendiente, elige arriba el día de esa misión.</p><div class="acts"><button class="btn" data-a="go" data-v="proyecto">Marcar componentes del proyecto</button><button class="btn alt" data-a="prizes">${pending(l)}</button></div></div>`; }
-  return `${top}<p class="how">Toca una misión y elige a quiénes sellar.</p><div class="d${d.n} two"><div class="rows">${d.ms.filter(m => m.kind === 'x').map(wideM).join('')}${d.cs.map(c => `<div class="comp"><h3>${c.s}</h3>${mission(c.b, 'Básica')}${mission(c.d, 'Desafío')}</div>`).join('')}</div><div class="rows">${d.mm.map(wideM).join('')}</div></div>`;
+  return `${top}<div class="trow"><p class="how">Toca una misión y elige a quiénes sellar.</p>${trioBtn()}</div><div class="d${d.n} two"><div class="rows">${d.ms.filter(m => m.kind === 'x').map(wideM).join('')}${d.cs.map(c => `<div class="comp"><h3>${c.s}</h3>${mission(c.b, 'Básica')}${mission(c.d, 'Desafío')}</div>`).join('')}</div><div class="rows">${d.mm.map(wideM).join('')}</div></div>`;
 }
 const pending = (l = due()) => l.length ? `Premios por entregar (${l.length})` : 'Premios por entregar';
 
@@ -243,7 +245,7 @@ function vVivo() {
     ${d.n === 5 ? teamCards(true) : tot ? `<div class="d${d.n} pt">${d.ms.filter(m => m.kind === 'x').map(m => `<section><h3>${esc(m.n)}</h3>${bar(m, 'Reto')}</section>`).join('')}${d.cs.map(c => `<section><h3>${esc(c.n)}</h3>${bar(c.b, 'Básica')}${bar(c.d, 'Desafío')}</section>`).join('')}${d.mm.map(m => `<section class="mn"><h3>${esc(m.n)}</h3>${bar(m, 'Nivel ' + m.lv)}</section>`).join('')}</div>` : nobody()}`;
   }
   const att = students.map(s => ({ s, n: pulse(s).stuck })).filter(x => x.n).sort((a, b) => b.n - a.n), few = att.slice(0, 8);
-  return `<div class="lhead"><div><h1>Avance en vivo</h1><p class="sub">${d.n === 5 ? 'Proyectos de la feria' : `${esc(d.theme)} · B Básica · D Desafío`}</p></div>${dayPills()}<div class="tog" role="group" aria-label="Modo"><button data-a="mode" data-m="ayudantes" aria-pressed="true">Ayudantes</button><button data-a="mode" data-m="proyector" aria-pressed="false">Proyector</button></div></div>
+  return `<div class="lhead"><div><h1>Avance en vivo</h1><p class="sub">${d.n === 5 ? 'Proyectos de la feria' : `${esc(d.theme)} · B Básica · D Desafío`}</p></div>${dayPills()}${d.n < 5 ? trioBtn() : ''}<div class="tog" role="group" aria-label="Modo"><button data-a="mode" data-m="ayudantes" aria-pressed="true">Ayudantes</button><button data-a="mode" data-m="proyector" aria-pressed="false">Proyector</button></div></div>
   ${dayWarn()}${!students.length ? nobody() : d.n === 5 ? teamCards(false) : `<div class="att${att.length ? '' : ' calm'}" id="att">${att.length ? `<b>Más de ${stuckMin()} min sin sellos</b>` + few.map(x => `<button data-a="student" data-s="${esc(x.s.id)}"><b>${esc(x.s.name)}</b> <span class="flag">${x.n} min</span></button>`).join('') + (att.length > 8 ? `<span>y ${att.length - 8} más</span>` : '') : 'Nadie lleva mucho rato sin sellos.'}</div><div class="d${d.n}">${board(d)}</div>`}`;
 }
 
@@ -323,6 +325,71 @@ function saveTeam() {
   closeDlg(); if (out.length) queue(out); else render(true); toast(name, t ? 'Equipo guardado' : 'Equipo creado');
 }
 
+/* ---------- Pantalla: Tríos (sorteo del día, sin repetir compañeros) ---------- */
+const DN = () => Math.min(ui.day, 4);
+const KEY2 = (a, b) => a < b ? a + ',' + b : b + ',' + a;
+function met(day) {           // parejas que ya trabajaron juntas en los otros días
+  const r = new Set();
+  for (const d in trios) if (+d !== day) for (const g of trios[d].g) g.forEach((a, i) => g.slice(i + 1).forEach(b => r.add(KEY2(a, b))));
+  return r;
+}
+const repeats = (g, m) => g.flatMap(x => x.flatMap((a, i) => x.slice(i + 1).filter(b => m.has(KEY2(a, b))).map(b => [a, b])));
+function draw(ids, day) {
+  const n = ids.length, m = met(day), rnd = k => Math.floor(Math.random() * k), sizes = [];
+  if (n < 4) return n ? [ids.slice()] : [];
+  for (let k = n; k > 0;) { const z = k === 4 ? 4 : Math.min(3, k); sizes.push(z); k -= z; }
+  // Repetir compañero pesa mucho; coincidir con el equipo del proyecto, poco.
+  const cost = x => { let c = 0; for (let i = 0; i < x.length; i++) for (let j = 0; j < i; j++) { if (m.has(KEY2(x[i], x[j]))) c += 100; const t = S(x[i])?.team; if (t && t === S(x[j])?.team) c++; } return c; };
+  let best = null, bc = Infinity;
+  for (let r = 0; r < 25 && bc > 0; r++) {
+    const p = ids.slice(); for (let i = n - 1; i > 0; i--) { const j = rnd(i + 1); [p[i], p[j]] = [p[j], p[i]]; }
+    let o = 0; const g = sizes.map(z => p.slice(o, o += z)), cs = g.map(cost); let c = cs.reduce((a, b) => a + b, 0);
+    for (let k = 0; k < 4000 && c > 0; k++) {
+      const a = rnd(g.length), b = rnd(g.length); if (a === b) continue; const i = rnd(g[a].length), j = rnd(g[b].length);
+      [g[a][i], g[b][j]] = [g[b][j], g[a][i]]; const ca = cost(g[a]), cb = cost(g[b]), nc = c - cs[a] - cs[b] + ca + cb;
+      if (nc <= c) { c = nc; cs[a] = ca; cs[b] = cb; } else [g[a][i], g[b][j]] = [g[b][j], g[a][i]];
+    }
+    if (c < bc) { bc = c; best = g.map(x => x.slice()); }
+  }
+  return best;
+}
+function saveTrios(day, g, out) {
+  const n = Math.max(now(), num(conf.resetAt) + 1, num(trios[day]?.at) + 1);
+  return queue([{ path: 'config/trios-' + day, create: true, at: n, guard: ['at'], set: [[['g'], g.filter(x => x.length).map(x => x.join(','))], [['out'], out], [['by'], who], [['at'], n]] }]);
+}
+let spin = null, picked = null;
+const outNow = () => (ui.out?.d === ui.day ? ui.out.l : trios[ui.day]?.out || []).filter(id => S(id));
+function startSpin() {
+  if (spin || !writable()) return; const day = ui.day, out = outNow(), ids = students.map(s => s.id).filter(id => !out.includes(id)); if (ids.length < 2) return toast('Faltan alumnos para sortear');
+  const g = draw(ids, day); picked = null; ui.out = null; saveTrios(day, g, out);
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return render(true);
+  spin = { g, t0: now(), pool: ids.map(id => S(id)?.name || '') }; render(true); scrollTo(0, 0);
+  const STEP = 380, WAIT = 2000, t0 = performance.now(), iv = setInterval(() => {
+    const t = performance.now() - t0, open = Math.floor((t - WAIT) / STEP), cards = document.querySelectorAll('.tr.sp');
+    if (t > WAIT + STEP * g.length + 500 || !spin) { clearInterval(iv); spin = null; render(true); try { navigator.vibrate?.(60); } catch (e) {} return; }
+    cards.forEach((c, i) => { const on = i <= open; if (on && c.classList.contains('ok')) return; c.classList.toggle('ok', on); c.querySelectorAll('span').forEach((s, j) => { s.textContent = on ? S(g[i][j])?.name || '' : spin.pool[Math.floor(Math.random() * spin.pool.length)]; }); });
+  }, 80);
+}
+function vTrios() {
+  const top = dayPills() + dayWarn(), d = DAYS[ui.day - 1]; if (!students.length) return `<h1>Tríos</h1>${top}${nobody()}`;
+  if (d.n === 5) return `<h1>Tríos</h1>${top}<div class="sec"><p>El viernes cada quien trabaja con su equipo del proyecto final.</p><div class="acts"><button class="btn" data-a="go" data-v="proyecto">Ver los equipos</button></div></div>`;
+  const wheel = `<div class="wh${spin ? ' go' : ''}" aria-hidden="true"><div class="ws"></div><img src="icons/koi.png" alt=""></div>`;
+  if (spin) return `<h1>Tríos del ${d.wd}</h1><div class="tw d${d.n}">${wheel}<div class="trs2">${spin.g.map((x, i) => `<section class="tr sp"><h3>Trío ${i + 1}</h3>${x.map(() => '<span></span>').join('')}</section>`).join('')}</div></div>`;
+  const t = trios[d.n], out = outNow(), abs = `<details class="abs" ${ui.absOpen ? 'open' : ''}><summary data-a="absopen">¿Faltó alguien?${out.length ? ` (${out.length})` : ''}</summary><p class="sm">Toca a quienes no vinieron antes de girar.</p><div class="chips">${students.map(s => { const o = out.includes(s.id); return `<button class="chip${o ? ' on' : ''}" data-a="absent" data-s="${esc(s.id)}" aria-pressed="${o}" ${off()}>${esc(s.name)}</button>`; }).join('')}</div></details>`;
+  const go1 = `<button class="btn spinb" data-a="spin" ${off()}>${t ? 'Sortear de nuevo' : 'Girar la ruleta'}</button>`;
+  if (!t) return `<h1>Tríos del ${d.wd}</h1>${top}<div class="tw one d${d.n}">${wheel}<div><p class="lead">${d.n === 4 ? 'El jueves eligen ellos. Si prefieren, también se puede sortear.' : 'Nadie repite compañero de otro día.'}</p>${go1}${abs}</div></div>`;
+  const inG = new Set(t.g.flat()), loose = students.filter(s => !inG.has(s.id)), rp = repeats(t.g, met(d.n)), nm = id => S(id).name;
+  const p = id => `<button class="${picked === id ? 'sel' : ''}" data-a="swap" data-s="${esc(id)}" aria-pressed="${picked === id}" ${off()}>${esc(nm(id))}</button>`;
+  return `<div class="lhead"><h1>Tríos del ${d.wd}</h1>${wide.matches ? '<button class="btn alt" data-a="full">Pantalla completa</button>' : ''}</div>${top}
+  ${rp.length ? `<div class="att" style="margin-bottom:12px"><span><b>Se repiten:</b> ${esc(rp.map(([a, b]) => `${nm(a)} con ${nm(b)}`).join('; '))}</span></div>` : ''}
+  <p class="how">${picked && S(picked) ? `<b>${esc(nm(picked))}:</b> toca a otra persona para intercambiarlas, o un trío para moverla ahí.` : 'Para un cambio, toca a una persona.'}</p>
+  <div class="trs2 d${d.n}">${t.g.map((x, i) => `<section class="tr"><h3>${picked && !x.includes(picked) ? `<button data-a="moveto" data-i="${i}">Mover al trío ${i + 1}</button>` : `Trío ${i + 1}`}</h3>${x.map(p).join('')}</section>`).join('')}</div>
+  ${loose.length ? `<div class="loose"><b>Sin trío</b>${loose.map(s => p(s.id)).join('')}</div>` : ''}<div class="again2">${abs}${go1}</div>`;
+}
+function changeTrio(f) { const t = trios[ui.day]; if (!t || !writable()) return; const g = t.g.map(x => x.slice()); f(g); const inG = new Set(g.flat()); picked = null; saveTrios(ui.day, g, students.map(s => s.id).filter(id => !inG.has(id) && t.out.includes(id))); }
+const triosNow = m => trios[today().camp ? today().day : m.day]?.g || [];
+const trioBtn = () => `<button class="btn alt trb" data-a="go" data-v="trios">${trios[ui.day] ? `Ver tríos del ${DAYS[ui.day - 1].wd}` : 'Sortear tríos'}</button>`;
+
 /* ---------- Pantalla: Ajustes ---------- */
 function logItems() {
   const g = {}, put = (f, k, id, e) => { const key = [f, k, e.by, e.at, e.on].join('|'); (g[key] ??= { f, k, by: e.by, at: e.at, on: e.on, ids: [] }).ids.push(id); };
@@ -375,12 +442,13 @@ const WORDS = {
 const again = d => (ui.last || []).filter(id => { const s = S(id); return s && !has(s, d.m); });
 function drawDlg() {
   const d = dlg.data; if (!d) return; let h = ''; const cancel = '<button class="btn alt" data-a="close">Cancelar</button>';
-  if (d.k === 'who') h = `<h2 id="dlgt">¿Quién eres?</h2><p>Tu nombre queda junto a cada sello que pongas desde este dispositivo.</p><div class="pick">${['Mati', 'Coni', 'Máximo', 'Otro'].map(n => `<button class="btn${who === n ? '' : ' alt'}" data-a="iam" data-n="${n}">${n}</button>`).join('')}</div>`;
+  if (d.k === 'who') h = `<h2 id="dlgt">¿Quién eres?</h2><p>Tu nombre queda junto a cada sello que pongas desde este dispositivo.</p><div class="pick">${['Mati', 'Coni', 'Queso', 'Otro'].map(n => `<button class="btn${who === n ? '' : ' alt'}" data-a="iam" data-n="${n}">${n}</button>`).join('')}</div>`;
   if (d.k === 'seal') {
     const m = M[d.m], free = students.filter(s => !has(s, m.id)), had = students.filter(s => has(s, m.id)); d.sel = d.sel.filter(id => free.some(s => s.id === id));
     const n = d.sel.length, l = again(d), offer = l.length && MINUS(l, d.sel).length;
     h = `<div class="d${m.day}"><div><p><span class="pill">Día ${m.day}</span>${today().camp && today().day !== m.day ? ` hoy es Día ${today().day}` : ''}</p><h2 id="dlgt" style="margin-top:6px">${esc(m.n)}</h2></div>
     ${offer ? `<button class="btn alt again" data-a="again">Los mismos de recién: ${esc(names(l.map(i => S(i).name)))}</button>` : ''}
+    ${free.length && triosNow(m).length ? `<div class="tsc" role="group" aria-label="Elegir un trío de hoy">${triosNow(m).map((x, i) => { const f = x.filter(id => !has(S(id), m.id)); return f.length ? `<button data-a="trio" data-s="t${i}" data-i="${i}" class="${f.every(id => d.sel.includes(id)) ? 'sel' : ''}"><b>Trío ${i + 1}</b>${esc(list(f.map(id => S(id).name)))}</button>` : ''; }).join('')}</div>` : ''}
     ${free.length ? `<div class="grid">${free.map(s => { const on = d.sel.includes(s.id); return `<button class="${on ? 'sel' : ''}" data-a="tick" data-s="${esc(s.id)}" aria-pressed="${on}">${on ? CHECK : ''}<span>${esc(s.name)}</span></button>`; }).join('')}</div>` : '<p><b>Todos ya tienen este sello.</b></p>'}
     ${had.length ? `<details ${d.had ? 'open' : ''}><summary data-a="had">Ya lo tienen (${had.length})</summary><p class="sm">${esc(list(had.map(s => s.name)))}. Para corregir, entra a Alumnos.</p></details>` : ''}
     <div class="foot">${free.length ? `<button class="btn seal" id="seal" data-a="seal" ${n && writable() ? '' : 'disabled'}>${!n ? 'Elige a quiénes sellar' : n === 1 ? `Sellar a ${esc(S(d.sel[0]).name)}` : `Sellar a ${n}`}</button>` : ''}<button class="btn alt" data-a="close">Cerrar</button></div></div>`;
@@ -391,8 +459,8 @@ function drawDlg() {
   if (d.k === 'word') { const w = WORDS[d.w]; h = `<h2 id="dlgt">${w.t}</h2><p>${w.p}</p><p class="b6">1. Guarda un respaldo</p><div><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button></div><p id="saved" class="sm b6"></p><label class="f">2. Escribe ${d.w} para confirmar<input type="text" id="bword" autocomplete="off" autocapitalize="characters"></label><div class="acts"><button class="btn bad" id="bgo" data-a="doword" disabled>${w.y}</button>${cancel}</div>`; }
   if (d.k === 'copy') h = `<h2 id="dlgt">Archivo listo</h2><p>Busca <b>${esc(d.name)}</b> en tus descargas. Si no aparece, copia el texto y guárdalo en un documento.</p><textarea id="ctext" rows="5" readonly aria-label="Contenido del archivo">${esc(d.text)}</textarea><div class="acts"><button class="btn" data-a="copy">Copiar</button><button class="btn alt" data-a="close">Cerrar</button></div>`;
   if (h === dlgHtml) return; dlgHtml = h;
-  const f = dlg.contains(document.activeElement) ? document.activeElement.dataset : {}, key = f.a ? `[data-a="${f.a}"]${f.s ? `[data-s="${CSS.escape(f.s)}"]` : ''}` : '', y = dlg.scrollTop;
-  $('sheet').innerHTML = h; if (key) $('sheet').querySelector(key)?.focus({ preventScroll: true }); dlg.scrollTop = y;
+  const f = dlg.contains(document.activeElement) ? document.activeElement.dataset : {}, key = f.a ? `[data-a="${f.a}"]${f.s ? `[data-s="${CSS.escape(f.s)}"]` : ''}` : '', y = dlg.scrollTop, sx = $('sheet').querySelector('.tsc')?.scrollLeft || 0;
+  $('sheet').innerHTML = h; if (key) $('sheet').querySelector(key)?.focus({ preventScroll: true }); dlg.scrollTop = y; const sc = $('sheet').querySelector('.tsc'); if (sc) sc.scrollLeft = sx;
 }
 
 /* ---------- Entrada ---------- */
@@ -446,7 +514,7 @@ function render(force) {
   if (dlg.data && !['word', 'copy', 'team'].includes(dlg.data.k)) drawDlg();
   if (typing() && !force) { waiting = true; if (['addname', 'paste'].includes(document.activeElement.id) && $('edlist')) { const l = editList(); if ($('edlist').innerHTML !== l) $('edlist').innerHTML = l; } return; }      // no tocar un campo en uso
   waiting = false;
-  const h = ({ sellar: vSellar, 'en-vivo': vVivo, alumnos: vEst, proyecto: vProy, ajustes: vAj }[ui.view] || vSellar)();
+  const h = ({ sellar: vSellar, 'en-vivo': vVivo, alumnos: vEst, proyecto: vProy, trios: vTrios, ajustes: vAj }[ui.view] || vSellar)();
   if (h === lastHtml) return; lastHtml = h;
   const a = document.activeElement, ds = a?.closest?.('#main') && a.dataset, key = ds && Object.entries(ds).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join('');
   $('main').innerHTML = h; if (key) $('main').querySelector(key)?.focus({ preventScroll: true });
@@ -459,7 +527,7 @@ const hashOf = () => ui.view === 'en-vivo' && ui.mode === 'proyector' ? 'proyect
 const setHash = () => { try { history.replaceState(null, '', location.pathname + location.search + '#' + hashOf()); } catch (e) {} };
 function go(v) {
   if (v === 'proyector') { v = 'en-vivo'; ui.mode = 'proyector'; } else if (v === 'en-vivo') ui.mode = 'ayudantes';
-  if (!['sellar', 'en-vivo', 'alumnos', 'proyecto', 'ajustes'].includes(v)) v = innerWidth >= 900 ? 'en-vivo' : 'sellar';
+  if (!['sellar', 'en-vivo', 'alumnos', 'proyecto', 'trios', 'ajustes'].includes(v)) v = innerWidth >= 900 ? 'en-vivo' : 'sellar';
   if (v !== 'ajustes') openUntil = 0;
   const ch = ui.view !== v; ui.view = v; setHash(); render(true); if (ch) scrollTo(0, 0); awake();
 }
@@ -476,6 +544,13 @@ const ACT = {
   tick: b => { const o = dlg.data.sel, i = o.indexOf(b.dataset.s); i < 0 ? o.push(b.dataset.s) : o.splice(i, 1); drawDlg(); },
   again: () => { const d = dlg.data; for (const id of again(d)) if (!d.sel.includes(id)) d.sel.push(id); drawDlg(); },
   had: () => { dlg.data.had = !dlg.data.had; },
+  spin: () => trios[ui.day] ? openDlg({ k: 'ask', t: '¿Sortear de nuevo?', p: `Se reemplazan los tríos del ${DAYS[ui.day - 1].wd}.`, y: 'Sortear', f: startSpin }) : startSpin(),
+  absopen: () => { ui.absOpen = !ui.absOpen; render(true); },
+  absent: b => { const l = outNow().slice(), i = l.indexOf(b.dataset.s); i < 0 ? l.push(b.dataset.s) : l.splice(i, 1); ui.out = { d: ui.day, l }; render(true); },
+  swap: b => { const id = b.dataset.s; if (!picked || picked === id) { picked = picked === id ? null : id; return render(true); }
+    const a = picked; changeTrio(g => { const f = x => g.findIndex(y => y.includes(x)), i = f(a), j = f(id), pi = i < 0 ? -1 : g[i].indexOf(a), pj = j < 0 ? -1 : g[j].indexOf(id); if (i >= 0) g[i][pi] = id; if (j >= 0) g[j][pj] = a; }); },
+  moveto: b => { const a = picked, i = +b.dataset.i; changeTrio(g => { const t = g[i]; g.forEach(x => { const k = x.indexOf(a); if (k >= 0) x.splice(k, 1); }); t.push(a); }); },
+  trio: b => { const d = dlg.data; for (const id of triosNow(M[d.m])[+b.dataset.i] || []) if (S(id) && !has(S(id), d.m) && !d.sel.includes(id)) d.sel.push(id); drawDlg(); },
   seal, close: () => dlg.close(),
   undo: () => { const f = undoFn; undoFn = null; clearTimeout(toastT); $('live').innerHTML = ''; if (f) { f(); toast('Deshecho'); } },
   mode: b => { if (b.dataset.m !== 'proyector' && document.fullscreenElement) document.exitFullscreen().catch(() => {}); ui.mode = b.dataset.m; setHash(); render(true); scrollTo(0, 0); awake(); },

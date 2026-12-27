@@ -61,7 +61,8 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 ## Durante el camp
 
 - Para sellar: misión, alumnos, **Sellar**. Si el mismo trío hace otra misión, usa **Los mismos de recién**. Hay 10 segundos para deshacer. Después se corrige en **Alumnos** o en **Ajustes > Historial**.
-- Los tríos de las misiones no se registran. Los únicos equipos fijos son los del proyecto final, en **Proyecto**.
+- **Sortear tríos** (en Sellar o En vivo) arma los tríos del día sin repetir compañeros de otros días. Marca antes a quienes faltaron.
+- Los únicos equipos fijos son los del proyecto final, en **Proyecto**.
 - No cierres sesión ni borres los datos de Chrome si hay cambios pendientes.
 - Guarda un respaldo al cerrar cada día (**Ajustes > Respaldo**).
 - Viernes: en **Proyecto** se marcan los componentes de cada equipo (Oro), y en **Alumnos > Premios por entregar** está lo pendiente.
