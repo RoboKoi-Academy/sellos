@@ -36,15 +36,17 @@ for (const d of DAYS) {
 }
 for (const m of MISSIONS) for (const k of m.use || []) C[k].minis.push(m.id);
 const TOTAL = MISSIONS.length;
-const PRIZES = [{ at: 10, k: 'p10', n: 'Llavero del campamento' }, { at: 20, k: 'p20', n: 'Mini robot 3D' }, { at: 35, k: 'p35', n: 'Llavero de edición especial' }];
+const PRIZES = [{ at: 10, k: 'p10', n: 'Llavero del campamento' }, { at: 20, k: 'p20', n: 'Mini robot 3D' }, { at: 30, k: 'p35', n: 'Llavero de edición especial' }];
 /* Horario de partida, en minutos del día: [id, inicio, fin, nombre, detalle, tipo]. Se cambia desde la app y lo cambiado queda en config/horario-N.
    Los bloques de tipo m (misiones) de lunes a jueves también definen cuándo sale el aviso de rato sin sellos. */
 const KINDS = { c: 'Clase', m: 'Misiones', p: 'Proyecto', r: 'Recreo', o: 'Otro' };
-const CLASS = ['Presentación de los proyectos y electrónica', 'Arduino', 'Sensores', 'Motores'], AFTER = { 3: [['d', 720, 795, 'Mini proyectos', 'Con el equipo del día', 'm'], ['e', 795, 810, 'Elección del proyecto final', 'Elegir, formar el equipo y dibujar la idea', 'p']], 4: [['d', 720, 810, 'Proyecto final', 'Con el equipo del proyecto', 'p']] };
-const PLAN = Object.fromEntries([1, 2, 3, 4, 5].map(d => [d, (d === 5
-  ? [['a', 570, 690, 'Cierre de proyectos', 'Terminar, probar y ensayar', 'p'], ['b', 690, 720, 'Recreo y montaje de la feria', '', 'r'], ['c', 720, 780, 'Feria de conocimientos', '', 'o'], ['d', 780, 810, 'Entrega de diplomas', '', 'o']]
-  : [['a', 570, 610, 'Clase', CLASS[d - 1], 'c'], ['b', 615, 690, 'Misiones', 'Completar el pasaporte', 'm'], ['c', 690, 720, 'Recreo', '', 'r'], ...(AFTER[d] || [['d', 720, 810, 'Mini proyectos', 'Con el equipo del día', 'm']])]
-).map(([id, a, b, t, n, k]) => ({ id, a, b, t, n, k }))]));
+const PLAN = Object.fromEntries(Object.entries({
+  1: [['a', 570, 590, 'Bienvenida', 'PPT 1: cómo funciona el camp y proyectos demo', 'o'], ['b', 590, 610, 'Actividad para conocerse', 'Rompehielos', 'o'], ['c', 610, 650, 'Clase', 'PPT 2: electrónica', 'c'], ['d', 650, 690, 'Misiones', 'Completar el pasaporte', 'm'], ['e', 690, 720, 'Recreo', '', 'r'], ['f', 720, 810, 'Misiones y mini proyectos', 'Con el mismo equipo del día', 'm']],
+  2: [['a', 570, 625, 'Clase', 'Arduino', 'c'], ['b', 630, 690, 'Misiones', 'Completar el pasaporte', 'm'], ['c', 690, 720, 'Recreo', '', 'r'], ['d', 720, 810, 'Misiones y mini proyectos', 'Con el equipo del día', 'm']],
+  3: [['a', 570, 610, 'Clase', 'Sensores', 'c'], ['b', 615, 690, 'Misiones', 'Completar el pasaporte', 'm'], ['c', 690, 720, 'Recreo', '', 'r'], ['d', 720, 785, 'Misiones y mini proyectos', 'Con el equipo del día', 'm'], ['e', 785, 810, 'Equipo y plano del proyecto', 'Forman el equipo, eligen la idea y la dibujan', 'p']],
+  4: [['a', 570, 615, 'Clase', 'Motores', 'c'], ['b', 620, 690, 'Mini proyectos o proyecto final', 'Cada equipo elige: ganar sellos o avanzar en su proyecto', 'p'], ['d', 690, 720, 'Recreo', '', 'r'], ['e', 720, 810, 'Proyecto final', 'Todos los equipos: estructura, conexiones y código', 'p']],
+  5: [['a', 570, 690, 'Proyecto final y letrero', 'Terminan y prueban. El letrero es opcional y puede avanzar en paralelo', 'p'], ['b', 690, 720, 'Recreo y montaje de la feria', '', 'r'], ['c', 720, 780, 'Feria de conocimientos', '', 'o'], ['d', 780, 810, 'Entrega de diplomas', '', 'o']]
+}).map(([d, l]) => [d, l.map(([id, a, b, t, n, k]) => ({ id, a, b, t, n, k }))]));
 const HELPERS = { mati: 'Mati', coni: 'Coni', queso: 'Queso' };
 
 /* ---------- Utilidades ---------- */

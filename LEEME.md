@@ -2,6 +2,19 @@
 
 App para marcar sellos desde los teléfonos y ver el avance en vivo en el PC. El pasaporte de papel sigue siendo el registro oficial.
 
+## Novedades de la versión 1.7.1
+
+- Jueves: después de la clase, cada equipo elige entre ganar sellos con las misiones y mini proyectos o avanzar en su proyecto. En ese rato la app no avisa que alguien lleva mucho tiempo sin sellos.
+- Si ya cambiaste el horario del jueves en la app, usa **Volver al horario original** para cargar el nuevo.
+
+## Novedades de la versión 1.7.0
+
+- El llavero de edición especial ahora se gana con 30 sellos.
+
+## Novedades de la versión 1.6.0
+
+- El horario de cada día trae los tiempos nuevos: bienvenida y actividad el lunes, 25 minutos para el plano el miércoles, y proyecto casi todo el jueves. Los días que ya cambiaste en la app conservan tu versión: usa **Volver al horario original** para cargar la nueva.
+
 ## Novedades de la versión 1.5.0
 
 - **Ayudantes:** se agregan y se quitan en **Ajustes**, o cada quien escribe su nombre al entrar. Todos usan la misma clave.

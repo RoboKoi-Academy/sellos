@@ -1,6 +1,6 @@
 /* Guarda la app en el teléfono para que abra sin señal.
    Si cambias algún archivo, sube este número y el mismo número en index.html (?v=...). */
-const V = '1.5.0';
+const V = '1.7.1';
 const SHELL = 'sellos-' + V, CONF = 'sellos-config';
 const FILES = ['./', `store.js?v=${V}`, `app.js?v=${V}`, 'firebase-config.js', 'vendor/firebase-13.4.0.js', 'manifest.webmanifest',
   'fonts/open-sans-400.woff2', 'fonts/open-sans-600.woff2', 'fonts/open-sans-700.woff2', 'fonts/open-sans-800.woff2',
