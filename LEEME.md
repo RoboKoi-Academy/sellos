@@ -2,6 +2,21 @@
 
 App para marcar sellos desde los teléfonos y ver el avance en vivo en el PC. El pasaporte de papel sigue siendo el registro oficial.
 
+## Novedades de la versión 1.8.1
+
+- **Seguro para no mostrar nombres:** para salir del proyector hay que mantener apretado **Salir** por un segundo y medio, y se llega al Horario. El dispositivo que proyectó tapa las pantallas con nombres hasta que alguien toca **Sí, mostrar nombres**.
+
+Para actualizar: sube los archivos a GitHub (paso 2). **Las reglas de Firestore no cambian.**
+
+## Novedades de la versión 1.8.0
+
+- **Proyector:** muestra a la vez el tiempo que queda del bloque, según el horario de la app, y el avance del curso en las actividades del día. No aparece ningún nombre ni se comparan equipos.
+- **Asistencia en Excel:** botón **Descargar Excel** en **Asistencia** y en **Ajustes > Respaldo**.
+- **Ficha de cada estudiante:** premios (por ganar, ganados y entregados), sellos, maestrías, radar de habilidades, asistencia, equipos y un personaje en pixel art según el sexo que marquen.
+- **Premios editables:** en **Ajustes > Premios** se cambian los nombres y las cantidades, y se agregan o quitan premios. Lo ya entregado se mantiene.
+
+Para actualizar: sube los archivos a GitHub (paso 2). **Las reglas de Firestore no cambian.** Toca **Actualizar** en todos los dispositivos el mismo día: uno con la versión anterior no daña los datos, pero sigue mostrando la escala 10, 20 y 30.
+
 ## Novedades de la versión 1.7.1
 
 - Jueves: después de la clase, cada equipo elige entre ganar sellos con las misiones y mini proyectos o avanzar en su proyecto. En ese rato la app no avisa que alguien lleva mucho tiempo sin sellos.
@@ -77,7 +92,10 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 - [ ] En modo avión: cierras la app, la abres, sellas y dice "Sin conexión: 3 pendientes".
 - [ ] Quitas el modo avión y pasa a "Guardado". Los sellos aparecen en el PC.
 - [ ] Cambias el horario en un teléfono y cambia en el proyector.
-- [ ] El modo Proyector se lee desde el fondo de la sala.
+- [ ] El modo Proyector se lee desde el fondo de la sala, muestra el tiempo restante y no tiene nombres.
+- [ ] En el PC que proyecta, **Alumnos** muestra la portada antes que los nombres.
+- [ ] Cambias la cantidad de un premio en un teléfono y cambia en otro. Quien ya lo recibió sigue como entregado.
+- [ ] Descargas el Excel de asistencia en el PC y abre sin avisos.
 - [ ] Hora y zona horaria automáticas en todos los teléfonos.
 - [ ] Al terminar: **Ajustes > Borrar datos**. Pide la clave del camp, un respaldo y escribir BORRAR.
 
@@ -88,11 +106,43 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 - **Asistencia > Equipos** arma los equipos del día y evita repetir compañeros de otros días. Elige cuántas personas van por equipo, distinto cada día si quieres.
 - Si alguien llega tarde, márcalo presente: aparece en **Sin equipo** y lo mueves a uno, sin sortear de nuevo.
 - **Horario:** con −5 y +5 alargas o acortas un bloque y se corre lo que sigue. Los bloques de tipo Misiones definen cuándo sale el aviso de rato sin sellos.
-- Para proyectar el horario en otra pestaña del navegador, abre https://robokoi-academy.github.io/sellos/#horario-proyector
+- Para proyectar en otra pestaña del navegador, abre https://robokoi-academy.github.io/sellos/#proyector (tiempo y avance) o https://robokoi-academy.github.io/sellos/#horario-proyector (solo horario).
 - Los únicos equipos fijos son los del proyecto final, en **Proyecto**.
 - No cierres sesión ni borres los datos de Chrome si hay cambios pendientes.
 - Guarda un respaldo al cerrar cada día (**Ajustes > Respaldo**).
 - Viernes: en **Proyecto** se marcan los componentes de cada equipo (Oro), y en **Alumnos > Premios por entregar** está lo pendiente.
+
+## Proyector
+
+- Se abre en **En vivo > Proyector**. Siempre muestra el día de hoy.
+- Durante los bloques de tipo Misiones, las actividades ocupan casi toda la pantalla. En los demás bloques manda el reloj, junto al horario del día.
+- Cada barra dice cuántos tienen esa misión, contando a los presentes. Si la lista del día no está completa, cuenta al curso entero.
+- El viernes no hay misiones: muestra el reloj, el horario y, si ya marcaron componentes en **Proyecto**, cuántos proyectos los tienen.
+- Para salir, mantén apretado **Salir** hasta que se llene la barra. Un toque corto no hace nada. Con teclado, Enter abre una confirmación.
+- Al salir se llega al **Horario**, que no tiene nombres.
+- Desde que se abre el proyector, ese dispositivo tapa todo lo que muestra nombres, en todas sus pestañas y aunque se recargue o se vuelva atrás. Cuando dejes de proyectar, toca **Sí, mostrar nombres**.
+- Los demás teléfonos no cambian. Si alguien abre el proyector en su teléfono, también le aparece la portada.
+
+## Ficha de cada estudiante
+
+- Se abre desde **Alumnos** o tocando un nombre en **En vivo**. Es solo para ayudantes.
+- Marca el sexo en la parte de arriba. Mientras esté sin definir, aparece un robot.
+- En **Premios**, marca **Entregado** al dar uno. Queda quién lo entregó y cuándo.
+- Radar: en Electrónica, Programación, Sensores y Motores cada componente suma 25% por Básica, Desafío, Plata y Oro, y se promedian los del día. Mini proyectos son los hechos de 16. Proyecto final suma 25% por cada componente marcado en su equipo.
+
+## Premios
+
+- El pasaporte impreso dice 10, 20 y 30 sellos. Si cambian la escala, avisen al curso.
+- Un premio entregado nunca se borra al cambiar la escala, aunque la persona quede bajo el nuevo mínimo. Lo que falta por entregar sigue la escala nueva.
+- Al quitar un premio que ya entregaron, la app avisa cuántas personas lo tienen. En su ficha se sigue viendo como premio retirado. Si lo agregas de nuevo con el mismo nombre, vuelve con sus entregas.
+- **Borrar todos los sellos** deja en cero las entregas y el sexo, y mantiene la escala. **Terminar el camp** borra todo.
+
+## Asistencia en Excel
+
+- El archivo se llama `Asistencia Academia Robotica 2027.xlsx` y se crea en el mismo dispositivo, también sin señal.
+- Trae a cada estudiante con sus cinco días, los días presente y el porcentaje, más el total de presentes por día. No incluye sexo, sellos ni premios.
+- El porcentaje se calcula sobre los días en que esa persona tiene registro. Los días sin registro no cuentan como ausencia.
+- Contiene nombres: no lo subas a GitHub.
 
 ## Al terminar
 
