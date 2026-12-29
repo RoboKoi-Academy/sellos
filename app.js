@@ -168,7 +168,7 @@ function compute() {
   helpers = Object.values(hs).sort((a, b) => a.at - b.at);
   byTeam = {}; teams.forEach(t => { byTeam[t.id] = []; });
   for (const s of students) { s.total = MISSIONS.filter(m => has(s, m.id)).length; if (s.team) byTeam[s.team].push(s); }
-  compute3(v.config.impresion?.m, rst);
+  compute3(v.config.impresion?.m, rst); computeC(v.config.copas?.m, rst);
 }
 const T = id => teams.find(t => t.id === id), S = id => students.find(s => s.id === id);
 const here = d => students.filter(s => roll[d][s.id] === true), gone = d => students.filter(s => roll[d][s.id] === false), unmarked = d => students.filter(s => roll[d][s.id] === undefined);
@@ -325,7 +325,7 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 const master = (s, c) => bronze(s, c) && silver(s, c) && gold(s, c);
 function due() {
   const r = [];
-  for (const s of students) { for (const p of prizes) if (s.total >= p.at && !s.prizes[p.k]?.on) r.push({ s, f: 'prizes', k: p.k, n: p.n }); for (const c of COMPS) if (master(s, c) && !s.trophies[c.id]?.on) r.push({ s, f: 'trophies', k: c.id, n: 'Mini-trofeo de ' + c.n }); }
+  for (const s of students) { for (const p of prizes) if (s.total >= p.at && !s.prizes[p.k]?.on) r.push({ s, f: 'prizes', k: p.k, n: p.n }); for (const j of jobs) if (j.make === 'base' && j.s.id === s.id) r.push({ s, f: 'base', k: j.k, n: j.n }); for (const c of COMPS) if (master(s, c) && !s.trophies[c.id]?.on) r.push({ s, f: 'trophies', k: c.id, n: 'Mini-trofeo de ' + c.n }); }
   return r;
 }
 const give = (s, f, k, n, on, named) => `<div class="give"><span>${named ? `<b>${esc(s.name)}</b><br>` : ''}${esc(n)}${named ? jobLine(s, k) : ''}</span><label><input type="checkbox" data-c="give" data-s="${esc(s.id)}" data-f="${f}" data-k="${esc(k)}" aria-label="${esc(n)}: entregado" ${on ? 'checked' : ''} ${off()}>Entregado</label></div>`;
@@ -339,10 +339,11 @@ function vEst() {
   const dl = due(); let r;
   const n3 = jobs.filter(j => j.st === 'no').length;
   if (ui.tab === 'impresion') r = v3D();
+  else if (ui.tab === 'copas') r = vCups();
   else if (ui.tab === 'premios') r = dl.length ? `<div class="sl">${dl.map(x => give(x.s, x.f, x.k, x.n, false, true)).join('')}</div>` : '<div class="empty">No hay premios por entregar.</div>';
   else if (ui.tab === 'editar') r = editTab();
   else r = `<label class="f">Buscar por nombre<input type="search" id="q" value="${esc(ui.q)}" autocomplete="off"></label><div id="found">${found()}</div>`;
-  return `<h1>Alumnos</h1>${tabs(['premios', 'impresion', 'editar'].includes(ui.tab) ? ui.tab : 'lista', 'tab', [['lista', 'Lista'], ['premios', `Premios por entregar${dl.length ? ` (${dl.length})` : ''}`], ['impresion', `Impresión 3D${n3 ? ` (${n3})` : ''}`], ['editar', 'Editar lista']])}${r}`;
+  return `<h1>Alumnos</h1>${tabs(['premios', 'impresion', 'copas', 'editar'].includes(ui.tab) ? ui.tab : 'lista', 'tab', [['lista', 'Lista'], ['premios', `Premios por entregar${dl.length ? ` (${dl.length})` : ''}`], ['impresion', `Impresión 3D${n3 ? ` (${n3})` : ''}`], ['copas', 'Copas en láser'], ['editar', 'Editar lista']])}${r}`;
 }
 function found() {
   const q = norm(ui.q), f = students.filter(s => !q || norm(s.name).includes(q));
@@ -424,6 +425,66 @@ function removeDocs(paths, a, b) {     // con Deshacer: se repone el documento c
   Store.remove(paths).catch(e => { problem = e.code; render(); });
   toast(a, b, () => Store.addMany(old.map(([p, v]) => [p, clone(v)])).catch(e => { problem = e.code; render(); }));
 }
+
+/* ---------- Copas en láser ----------
+   Se cortan el jueves, cuando los equipos ya marcaron los componentes de su proyecto. Viven en config/copas:
+   m.a.<ajuste>  valor compartido (inc, rep, w, h, s)      m.l.<id>  tanda cortada: {c: {componente: cantidad}, t} o {x: true} si se quitó */
+const CUP0 = { inc: 1, rep: 1, w: 60, h: 40, s: 30 }, CUPR = { inc: [0, 3], rep: [0, 10], w: [6, 200], h: [6, 200], s: [5, 600] };      // s: segundos por copa, estimación
+let PC = { a: { ...CUP0 }, l: [] };
+function computeC(m, rst) {
+  m = obj(m); PC = { a: { ...CUP0 }, l: [] };
+  for (const k in CUP0) { const v = latest(obj(m.a)[k], 0)?.v; if (typeof v === 'number' && v >= CUPR[k][0] && v <= CUPR[k][1]) PC.a[k] = v; }
+  for (const id in obj(m.l)) { const e = latest(m.l[id], rst), v = obj(e?.v); if (!e || v.x) continue; const c = {}; for (const k in obj(v.c)) if (C[k] && num(v.c[k]) > 0) c[k] = Math.floor(num(v.c[k])); if (Object.keys(c).length) PC.l.push({ id, c, t: num(v.t), by: e.by, at: e.at }); }
+  PC.l.sort((a, b) => a.t - b.t);
+}
+const missing = (s, c) => !has(s, c.b.id) + !has(s, c.d.id) + !silver(s, c), sum = o => Object.values(o).reduce((a, n) => a + n, 0);      // sellos que faltan para la maestría, aparte del Oro
+function cupPlan() {
+  const { inc, rep } = PC.a, rows = COMPS.map(c => {
+    const g = students.filter(s => gold(s, c)), sure = g.filter(s => !missing(s, c)).length, near = g.filter(s => { const n = missing(s, c); return n > 0 && n <= inc; }).length, far = g.length - sure - near;
+    const cut = Math.max(PC.l.reduce((a, l) => a + (l.c[c.id] || 0), 0), students.filter(s => s.trophies[c.id]?.on).length), want = [sure, near, sure + near ? rep : 0]; let x = cut;
+    const left = want.map(n => { const u = Math.min(n, x); x -= u; return n - u; });
+    return { c, sure, near, far, rep: want[2], cut, left, n: left[0] + left[1] + left[2] };
+  }).filter(r => r.sure + r.near + r.far + r.cut);
+  const nx = Math.floor((PC.a.w * 10 - 12) / COPAS.w), ny = Math.floor((PC.a.h * 10 - 12) / COPAS.h), cap = Math.max(0, nx * ny), all = [0, 1, 2].flatMap(k => rows.flatMap(r => Array(r.left[k]).fill([r.c.id, k]))), t = [];
+  if (cap) for (let i = 0; i < all.length; i += cap) { const l = all.slice(i, i + cap), fx = Math.min(nx, l.length), fy = Math.ceil(l.length / nx), c = {}; l.sort((a, b) => COMPS.indexOf(C[a[0]]) - COMPS.indexOf(C[b[0]])).forEach(([k]) => { c[k] = (c[k] || 0) + 1; }); t.push({ l: l.map(x => x[0]), c, k: [0, 1, 2].map(k => l.filter(x => x[1] === k).length), nx, w: fy === ny && fx === nx ? PC.a.w * 10 : Math.ceil((fx * COPAS.w + 12) / 10) * 10, h: fy === ny ? PC.a.h * 10 : Math.ceil((fy * COPAS.h + 12) / 10) * 10 }); }
+  const bases = students.reduce((a, s) => a + Math.ceil(COMPS.filter(c => gold(s, c) && missing(s, c) <= inc).length / 4), 0);
+  return { rows, t, n: all.length, cap, bases };
+}
+const cupPos = (b, i) => [6 + (i % b.nx) * COPAS.w, 6 + Math.floor(i / b.nx) * COPAS.h], cm = n => String(n / 10).replace('.', ','), cups = n => n === 1 ? '1 copa' : `${n} copas`, cupMin = n => hmin(n * PC.a.s / 60);
+const ringD = l => l.map(r => 'M' + r.reduce((a, v, i) => a + (i % 2 ? ' ' : i ? 'L' : '') + v / 100, '') + 'Z').join('');
+function cupSvg(b) {      // archivo de corte: rojo corta, azul graba, a escala real
+  const P = (r, x, y, c) => { let p = ''; for (let i = 0; i < r.length; i += 2) p += `${i ? ' ' : ''}${(r[i] / 100 + x).toFixed(2)},${(r[i + 1] / 100 + y).toFixed(2)}`; return `<polygon points="${p}" stroke="${c}"/>`; };
+  const at = f => b.l.map((k, i) => { const [x, y] = cupPos(b, i); return f(k).map(r => P(r, x, y, f === ic ? '#0000ff' : '#ff0000')).join(''); }).join(''), ic = k => COPAS.i[k];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${b.w}mm" height="${b.h}mm" viewBox="0 0 ${b.w} ${b.h}" fill="none" stroke-width="0.1"><g id="GRABADO">${at(ic)}</g><g id="CORTE">${at(() => COPAS.c)}</g></svg>`;
+}
+function cupDxf(b) {
+  const o = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '3']; for (const [n, c] of [['GRABADO', 5], ['CORTE', 1], ['PLANCHA', 8]]) o.push('0', 'LAYER', '2', n, '70', '0', '62', c, '6', 'CONTINUOUS'); o.push('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
+  const P = (r, x, y, n) => { o.push('0', 'POLYLINE', '8', n, '66', '1', '10', '0', '20', '0', '30', '0', '70', '1'); for (let i = 0; i < r.length; i += 2) o.push('0', 'VERTEX', '8', n, '10', (r[i] / 100 + x).toFixed(3), '20', (b.h - r[i + 1] / 100 - y).toFixed(3), '30', '0'); o.push('0', 'SEQEND', '8', n); };
+  P([0, 0, b.w * 100, 0, b.w * 100, b.h * 100, 0, b.h * 100], 0, 0, 'PLANCHA'); b.l.forEach((k, i) => { const [x, y] = cupPos(b, i); COPAS.i[k].forEach(r => P(r, x, y, 'GRABADO')); }); b.l.forEach((k, i) => { const [x, y] = cupPos(b, i); COPAS.c.forEach(r => P(r, x, y, 'CORTE')); });
+  o.push('0', 'ENDSEC', '0', 'EOF'); return o.join('\r\n') + '\r\n';
+}
+const cupView = b => `<svg class="cutv" viewBox="0 0 ${b.w} ${b.h}" role="img" aria-label="Orden de las copas en el MDF"><rect width="${b.w}" height="${b.h}" rx="3" fill="#e8c99a"/>${b.l.map((k, i) => { const [x, y] = cupPos(b, i); return `<use href="#cup" x="${x}" y="${y}"/><use href="#cup-${k}" x="${x}" y="${y}"/>`; }).join('')}</svg>`;
+function vCups() {
+  const w = off(), p = cupPlan(), A = PC.a, ts = teams.filter(t => byTeam[t.id].length), miss = ts.filter(t => !COMPS.some(c => t.finals[c.id]?.on)), loose = students.filter(s => !s.team).length, any = ts.length > miss.length, done = PC.l.reduce((a, l) => a + sum(l.c), 0), tot = k => p.rows.reduce((a, r) => a + r[k], 0);
+  const go3 = '<button class="btn alt" data-a="go" data-v="proyecto">Marcar componentes</button>', opt = (k, t, l) => `<label class="f">${t}<select data-c="cupset" data-k="${k}" ${w}>${l.map(([v, n]) => `<option value="${v}" ${A[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`, inp = (k, t) => `<label class="f">${t}<input type="number" data-c="cupset" data-k="${k}" value="${A[k]}" min="${CUPR[k][0]}" max="${CUPR[k][1]}" step="1" inputmode="numeric" enterkeyhint="done" ${w}></label>`;
+  let top;
+  if (!any) top = `<div class="now3 wait"><h2>Todavía no se puede calcular</h2><p>El jueves, cuando cada equipo sepa qué va a usar, márquenlo en Proyecto. Con eso y los sellos de cada alumno, aquí aparece cuántas copas cortar.</p><div class="acts">${go3}</div></div>`;
+  else if (!p.n) top = `<div class="now3"><h2>No falta cortar copas</h2><p>${done ? `Ya cortaron ${cups(done)}.` : 'Nadie tiene todavía una maestría completa con los componentes marcados.'}</p></div>`;
+  else top = `<div class="now3${miss.length ? ' wait' : ''}"><h2>${miss.length ? `Por ahora, ${cups(p.n)}` : `Hay que cortar ${cups(p.n)}`}</h2><p>${p.cap ? `${p.t.length === 1 ? '1 tanda' : `${p.t.length} tandas`}, unos <b>${cupMin(p.n)}</b> de láser. Para ponerlas se necesitan ${p.bases === 1 ? '1 base' : `${p.bases} bases`} en total.` : 'No cabe ninguna copa en ese trozo de MDF.'}</p>${miss.length ? `<p><b>Mejor esperar:</b> falta marcar los componentes de ${esc(list(miss.map(t => t.name)))}.</p><div class="acts">${go3}</div>` : ''}</div>`;
+  const warn = loose && any ? `<div class="att calm"><span>${loose === 1 ? '1 alumno no tiene' : `${loose} alumnos no tienen`} equipo de proyecto: no entra${loose === 1 ? '' : 'n'} en la cuenta.</span></div>` : '';
+  const set = `<div class="set3 cset">${opt('inc', 'A quiénes contar', [[0, 'Solo maestrías completas'], [1, 'También si les falta 1 sello'], [3, 'Todos los que usan el componente']])}${opt('rep', 'Repuesto por componente', [0, 1, 2, 3].map(n => [n, n ? cups(n) : 'Sin repuesto']))}${inp('w', 'Ancho del MDF (cm)')}${inp('h', 'Alto del MDF (cm)')}${inp('s', 'Segundos por copa')}</div>`;
+  const tab = p.rows.length ? `<div class="sec"><h2>Cuántas de cada una</h2><div class="ctw"><table class="ctab"><thead><tr><th>Componente</th><th>Completas</th><th>Casi</th><th>Repuesto</th><th>Ya cortadas</th><th>Cortar</th></tr></thead><tbody>${p.rows.map(r => `<tr><td>${esc(r.c.n)}</td><td>${r.sure}</td><td>${r.near}</td><td>${r.rep}</td><td>${r.cut}</td><td><b>${r.n}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${tot('sure')}</td><td>${tot('near')}</td><td>${tot('rep')}</td><td>${tot('cut')}</td><td><b>${p.n}</b></td></tr></tfoot></table></div>${tot('far') ? `<p class="mut sm">Quedan fuera ${tot('far')} maestrías a las que les falta${A.inc ? 'n más sellos' : ' algún sello'}.</p>` : ''}</div>` : '';
+  const defs = p.t.length ? `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="cup" d="${ringD(COPAS.c)}" fill="#f6e2bf" stroke="#8a4a1c" stroke-width=".7" fill-rule="evenodd"/>${[...new Set(p.t.flatMap(b => b.l))].map(k => `<path id="cup-${k}" d="${ringD(COPAS.i[k])}" fill="#4a2a10" fill-rule="evenodd"/>`).join('')}</defs></svg>` : '';
+  const tan = p.t.length ? `<div class="sec"><h2>Tandas sugeridas</h2><p>${p.t.length > 1 ? 'Van primero las maestrías completas, así las seguras salen aunque falte tiempo. ' : ''}Graben primero (azul) y corten después (rojo).</p>${defs}<ol class="pls">${p.t.map((b, i) => `<li><h3>Tanda ${i + 1}: ${cups(b.l.length)}</h3><p>MDF de ${cm(b.w)} × ${cm(b.h)} cm, unos ${cupMin(b.l.length)}. ${[[b.k[0], 'de maestrías completas'], [b.k[1], 'de casi completas'], [b.k[2], 'de repuesto']].filter(x => x[0]).map(x => x.join(' ')).join(', ')}.</p>${cupView(b)}<ul class="fl">${Object.entries(b.c).map(([k, n]) => `<li><b>${n} ×</b> ${esc(C[k].n)}</li>`).join('')}</ul><div class="acts"><button class="btn" data-a="cupfile" data-s="${i}" data-k="svg">Archivo SVG</button><button class="btn alt" data-a="cupfile" data-s="${i}" data-k="dxf">Archivo DXF</button><button class="btn alt" data-a="cupdone" data-s="${i}" data-k="${esc(JSON.stringify(b.c))}" ${w}>Ya la corté</button></div></li>`).join('')}</ol><p class="mut sm">El tiempo es una estimación: midan la primera tanda y corrijan los segundos por copa. El dibujo ya compensa 0,16 mm de láser.</p></div>` : '';
+  const old = PC.l.length ? `<div class="sec"><h2>Tandas cortadas</h2><div class="jobs">${PC.l.map(l => `<div class="job cutj"><span><b>${cups(sum(l.c))}</b><small>${esc(list(Object.entries(l.c).map(([k, n]) => `${n} de ${C[k].n}`)))}</small><small>${esc(l.by)}, ${when({ at: l.at })}</small></span><div><button class="btn alt" data-a="cupundo" data-s="${esc(l.id)}" ${w}>Quitar</button></div></div>`).join('')}</div></div>` : '';
+  return `${top}${warn}${set}${tan}${tab}${old}`;
+}
+const setCut = (id, v) => putConf('copas', [[['l', id], v]]);
+const ACTC = {
+  cupdone: b => { const c = JSON.parse(b.dataset.k), id = newId('c'); setCut(id, { c, t: now() }); toast('Tanda cortada', `${cups(sum(c))}. Ya no aparecen en lo que falta.`, () => setCut(id, { x: true })); },
+  cupundo: b => { const l = PC.l.find(l => l.id === b.dataset.s); if (!l) return; setCut(l.id, { x: true }); toast('Tanda quitada', `${cups(sum(l.c))} vuelven a la cuenta.`, () => setCut(l.id, { c: l.c, t: l.t })); },
+  cupfile: b => { const p = cupPlan(), t = p.t[b.dataset.s], k = b.dataset.k; if (!t) return; const name = `Copas tanda ${+b.dataset.s + 1} de ${p.t.length}, ${t.l.length} copas.${k}`.replace(',', ' -'); try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([k === 'svg' ? cupSvg(t) : cupDxf(t)], { type: k === 'svg' ? 'image/svg+xml' : 'application/dxf' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Archivo listo', `Busca “${name}” en tus descargas.`); } catch (e) { toast('No se pudo crear el archivo'); } }
+};
 
 /* ---------- Impresión 3D de los premios ----------
    Todo vive en config/impresion, con el mismo sistema de marcas de los sellos (vale la más reciente):
@@ -554,12 +615,19 @@ function doneDlg(d) {
 }
 const tintTab = w => `<div class="sec narrow"><h2>Colores de filamento</h2><p>Marca los que tienen. Solo esos se ofrecen al elegir. Los pedidos ya hechos no cambian. Cuánto queda de cada uno se ve y se ajusta en Alumnos > Impresión 3D.</p><div class="tl">${Object.entries(TINTS).map(([k, [n]]) => `<label><input type="checkbox" data-c="tinton" data-k="${k}" ${P3.tint[k] ? 'checked' : ''} ${w}>${sw(k)}<b>${n}</b></label>`).join('')}</div></div>
   <div class="sec narrow"><h2>Premios que se imprimen</h2><p>Al ganarlos, piden colores y entran a la cola. Las bases de trofeos entran solas: 1 cada 4 maestrías.</p><div class="pzl">${prizes.map(p => `<label class="f">${esc(p.n)}<select data-c="pzi" data-s="${esc(p.k)}" ${w}><option value="">No se imprime</option>${Object.entries(MAKES).map(([k, n]) => `<option value="${k}" ${p.im === k ? 'selected' : ''}>Sí, como ${n.toLowerCase()}</option>`).join('')}</select></label>`).join('')}</div></div>`;
+/* La base se entrega con sus copas: marca hasta 4 mini-trofeos que falten, sin contar los que ya se dieron sueltos. */
+function giveBase(j) {
+  if (!writable()) return; const { s } = j, o = { ...j.o }, got = Object.keys(P3.o).filter(id => id.startsWith(s.id + '~base') && P3.o[id].d).length + 1;
+  const cups = COMPS.filter(c => master(s, c) && !s.trophies[c.id]?.on).slice(0, Math.max(0, got * 4 - COMPS.filter(c => s.trophies[c.id]?.on).length));
+  setOrder(j.id, { ...o, d: true }); for (const c of cups) mark('trophies', c.id, [s.id], true);
+  toast(s.name, `Entregado: ${j.n}${cups.length ? ` con ${cups.length === 1 ? '1 mini-trofeo' : `${cups.length} mini-trofeos`}: ${list(cups.map(c => c.n))}` : ''}`, () => { setOrder(j.id, o); for (const c of cups) mark('trophies', c.id, [s.id], false); });
+}
 const ACT3 = {
   color: b => { const j = jobOf(b.dataset.s, b.dataset.k); if (j) openDlg({ k: 'color', sid: j.s.id, kind: j.k, make: j.make, n: j.n, f: j.o?.f || (j.make === 'deluxe' ? 'engrane' : ''), a: j.o?.a || '', b: j.o?.b || '' }); },
   tint: b => { dlg.data[b.dataset.s] = b.dataset.k; drawDlg(); }, shape: b => { dlg.data.f = b.dataset.k; drawDlg(); },
   saveorder: () => { const d = dlg.data, id = d.sid + '~' + d.kind, old = P3.o[id], s = S(d.sid); if (!s || !d.a || (d.make === 'deluxe' && (!d.b || !d.f))) return; closeDlg(); setOrder(id, { f: d.f, a: d.a, b: d.make === 'deluxe' ? d.b : '' }); toast(`Pedido de ${s.name} en cola`, d.make === 'deluxe' ? `${SHAPES[d.f]}: ${tn(d.a).toLowerCase()} arriba, ${tn(d.b).toLowerCase()} abajo` : tn(d.a), () => setOrder(id, old || {})); },
   have: () => { const d = dlg.data, id = d.sid + '~' + d.kind, old = P3.o[id], s = S(d.sid); closeDlg(); setOrder(id, { f: d.f, a: d.a, b: d.b, h: true }); toast(`${s.name}: ya está impreso`, 'Queda listo para entregar.', () => setOrder(id, old || {})); },
-  hand: b => { const j = jobOf(b.dataset.s, b.dataset.k); if (!j) return; const { s, k } = j; if (j.make === 'base') { const o = { ...j.o }; setOrder(j.id, { ...o, d: true }); return toast(s.name, 'Entregado: ' + j.n, () => setOrder(j.id, o)); } mark('prizes', k, [s.id], true); toast(s.name, 'Entregado: ' + j.n, () => mark('prizes', k, [s.id], false)); },
+  hand: b => { const j = jobOf(b.dataset.s, b.dataset.k); if (!j) return; const { s, k } = j; if (j.make === 'base') return giveBase(j); mark('prizes', k, [s.id], true); toast(s.name, 'Entregado: ' + j.n, () => mark('prizes', k, [s.id], false)); },
   plate: b => {
     const want = b.dataset.s.split('|'), c = b.dataset.k, l = jobs.flatMap(j => j.ps).filter(p => p.st === 'q' && want.includes(pid(p))); if (!l.length || !writable()) return;
     const go3 = () => { const p = { id: newId('i'), c, i: l.map(pid), t: now(), m: Math.round(mount(l)), s: 'on' }, was = P3.puesto; putConf('impresion', [[['l', p.id], { c, i: p.i, t: p.t, m: p.m, s: 'on', x: [] }], [['puesto'], c]]); scrollTo(0, 0); toast(`Placa de color ${tn(c).toLowerCase()} en marcha`, `Termina cerca de las ${hm(p.t + p.m * 6e4)}.`, () => { setPlate(p, { s: 'no' }); putConf('impresion', [[['puesto'], was]]); }); };
@@ -576,7 +644,7 @@ const ACT3 = {
 function vProy() {
   if (!students.length) return `<h1>Proyecto final</h1>${nobody()}`;
   const loose = students.filter(s => !s.team);
-  return `<h1>Proyecto final</h1><p class="how">Estos son los únicos equipos fijos. Los componentes que marques dan la maestría de Oro a sus integrantes.</p><div class="acts" style="margin-bottom:14px"><button class="btn" data-a="teamnew" ${off()}>Crear equipo</button></div>${loose.length ? `<div class="att calm" style="margin-top:0"><span><b>Sin equipo (${loose.length}):</b> ${esc(names(loose.map(s => s.name)))}</span></div>` : ''}
+  return `<h1>Proyecto final</h1><p class="how">Estos son los únicos equipos fijos. Los componentes que marques dan la maestría de Oro a sus integrantes.</p><div class="acts" style="margin-bottom:14px"><button class="btn" data-a="teamnew" ${off()}>Crear equipo</button><button class="btn alt" data-a="tocups">Copas en láser</button></div>${loose.length ? `<div class="att calm" style="margin-top:0"><span><b>Sin equipo (${loose.length}):</b> ${esc(names(loose.map(s => s.name)))}</span></div>` : ''}
   <div class="cards big2">${teams.map(t => {
     const on = COMPS.filter(c => t.finals[c.id]?.on), op = ui.open === t.id, ps = byTeam[t.id];
     return `<section class="card"><div class="ct"><h3>${esc(t.name)}</h3><button class="btn alt" data-a="teamedit" data-t="${esc(t.id)}" ${off()}>Editar</button></div>${t.note ? `<p class="b6">${esc(t.note)}</p>` : ''}<p class="${ps.length ? '' : 'mut'}">${esc(list(ps.map(s => s.name))) || 'Sin integrantes'}</p>
@@ -763,7 +831,7 @@ function vAj() {
   if (cur === 'historial') { shown = logItems(); r = `<div class="sec"><h2>Últimas acciones</h2>${shown.length ? `<ul class="log">${shown.map((x, i) => `<li><span class="mut sm">${dkey(x.at) === dkey(now()) ? '' : dm(x.at) + ' '}${hm(x.at)}</span><span><b>${esc(x.by)}</b> ${esc(logText(x))}</span><button data-a="logundo" data-i="${i}" data-at="${x.at}" ${w}>Deshacer</button></li>`).join('')}</ul>` : '<p class="mut">Aún no hay acciones.</p>'}</div>`; }
   else if (cur === 'premios') r = prizeTab(w);
   else if (cur === 'impresion') r = tintTab(w);
-  else if (cur === 'borrar') r = `<div class="sec narrow">${now() < openUntil ? `<div class="danger"><h2>Borrar todos los sellos</h2><p>Úsalo después de practicar. Deja en cero sellos, asistencia, equipos del día, premios entregados, pedidos de impresión, componentes del proyecto final y el sexo de cada ficha. Se mantienen los nombres, los equipos del proyecto, el horario y la escala de premios.</p><div><button class="btn bad" data-a="reset" ${w}>Borrar todos los sellos</button></div>${num(conf.resetAt) ? `<p class="sm">Último borrado: ${dm(conf.resetAt)} a las ${hm(conf.resetAt)}, por ${esc(conf.resetBy)}. <button class="back" data-a="unreset" ${w}>Recuperar lo borrado</button></p>` : ''}
+  else if (cur === 'borrar') r = `<div class="sec narrow">${now() < openUntil ? `<div class="danger"><h2>Borrar todos los sellos</h2><p>Úsalo después de practicar. Deja en cero sellos, asistencia, equipos del día, premios entregados, pedidos de impresión, tandas de copas, componentes del proyecto final y el sexo de cada ficha. Se mantienen los nombres, los equipos del proyecto, el horario y la escala de premios.</p><div><button class="btn bad" data-a="reset" ${w}>Borrar todos los sellos</button></div>${num(conf.resetAt) ? `<p class="sm">Último borrado: ${dm(conf.resetAt)} a las ${hm(conf.resetAt)}, por ${esc(conf.resetBy)}. <button class="back" data-a="unreset" ${w}>Recuperar lo borrado</button></p>` : ''}
     <hr><h2>Terminar el camp</h2><p>Elimina de la base de datos a todos los alumnos, equipos y sellos. No se puede deshacer.</p><div><button class="btn bad" data-a="end" ${w}>Eliminar los datos</button></div></div><div class="acts"><button class="btn alt" data-a="lock">Bloquear</button></div>` : `<div class="danger"><h2>Zona bloqueada</h2><p>Desde aquí se borran los datos de todos. Escribe la clave del camp para abrirla por 2 minutos.</p><form id="unlock" class="addf"><input type="password" id="key2" autocomplete="off" aria-label="Clave del camp" ${w}><button class="btn" id="key2go" ${w}>Abrir</button></form><p class="err" id="kerr" role="alert">${esc(keyErr)}</p>${Store.mode === 'demo' ? '<p class="sm mut">En el modo demo la clave es demo.</p>' : ''}</div>`}</div>`;
   else r = `<div class="set"><div><div class="sec"><h2>Respaldo</h2><p>Guarda uno al cerrar cada día. Contiene los nombres: no lo subas a GitHub.</p><div class="acts"><button class="btn" data-a="exp" data-k="json">Guardar respaldo</button><button class="btn alt" data-a="exp" data-k="csv">Planilla CSV</button><button class="btn alt" data-a="exp" data-k="xlsx">Asistencia en Excel</button></div><label class="f">Recuperar un respaldo<input type="file" id="imp" data-c="imp" accept=".json,application/json" ${w}></label></div></div>
     <div><div class="sec"><h2>Ayudantes</h2><p>Para entrar, usan la misma clave del camp y eligen su nombre.</p><div class="hp">${helpers.map(h => `<div><b>${esc(h.name)}</b>${h.name === who ? '<span class="mut sm">Este dispositivo</span>' : `<button class="btn rm" data-a="rmhelp" data-s="${esc(h.id)}" aria-label="Quitar a ${esc(h.name)}" ${w}>Quitar</button>`}</div>`).join('')}</div><form id="addhelp" class="addf"><input type="text" id="helpname" maxlength="20" autocomplete="off" placeholder="Nombre" aria-label="Nombre del ayudante" ${w}><button class="btn" ${w}>Agregar</button></form></div>
@@ -771,7 +839,7 @@ function vAj() {
     <div class="sec"><h2>Este dispositivo</h2><div class="acts">${installEv ? '<button class="btn" data-a="install">Instalar la app</button>' : ''}<button class="btn alt" data-a="who">Cambiar quién eres</button><button class="btn alt" data-a="logout">${Store.mode === 'demo' ? 'Salir del modo demo' : 'Cerrar sesión'}</button></div><p class="mut sm">Versión ${esc(VERSION)}</p></div></div></div>`;
   return `<h1>Ajustes</h1>${tabs(cur, 'aj', [['general', 'General'], ['premios', 'Premios'], ['impresion', 'Impresión 3D'], ['historial', 'Historial'], ['borrar', 'Borrar datos']])}${r}`;
 }
-const backup = () => ({ app: 'sellos-del-camp', v: 3, savedAt: now(), roll, premios: Object.values(PZ).map(({ k, n, at, on, im }) => ({ k, n, at, on, im })), impresion: { pedidos: P3.o, placas: P3.l, colores: P3.tint, filamento: Object.fromEntries(Object.entries(P3.fil).filter(([, f]) => f.at).map(([k, f]) => [k, { g: f.g, t: f.t }])) }, teams: teams.map(({ id, name, order, note, finals }) => ({ id, name, order, note, finals })), students: students.map(({ id, name, team, order, stamps, prizes, trophies }) => ({ id, name, team, order, sexo: sex[id], stamps, prizes, trophies })) });
+const backup = () => ({ app: 'sellos-del-camp', v: 3, savedAt: now(), roll, premios: Object.values(PZ).map(({ k, n, at, on, im }) => ({ k, n, at, on, im })), impresion: { pedidos: P3.o, placas: P3.l, colores: P3.tint, filamento: Object.fromEntries(Object.entries(P3.fil).filter(([, f]) => f.at).map(([k, f]) => [k, { g: f.g, t: f.t }])) }, copas: PC.l.map(({ id, c, t }) => ({ id, c, t })), teams: teams.map(({ id, name, order, note, finals }) => ({ id, name, order, note, finals })), students: students.map(({ id, name, team, order, stamps, prizes, trophies }) => ({ id, name, team, order, sexo: sex[id], stamps, prizes, trophies })) });
 function csv() {
   const q = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   return '\ufeff' + [['Alumno', 'Equipo del proyecto', 'Total', ...DAYS.map(d => `Asistencia ${d.wd}`), ...MISSIONS.map(m => `Día ${m.day}: ${m.n}`)], ...students.map(s => [s.name, T(s.team)?.name || '', s.total, ...DAYS.map(d => ({ true: 'Presente', false: 'Ausente' })[roll[d.n][s.id]] || ''), ...MISSIONS.map(m => has(s, m.id) ? 1 : 0)])].map(r => r.map(q).join(';')).join('\r\n');
@@ -1022,7 +1090,7 @@ const ACT = {
   mode: b => { if (b.dataset.m !== 'proyector' && document.fullscreenElement) document.exitFullscreen().catch(() => {}); ui.mode = b.dataset.m; onAir() ? clean() : left = now(); setHash(); render(true); scrollTo(0, 0); awake(); },
   full: async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch (e) { toast('Aquí no se puede usar pantalla completa', 'Prueba con la tecla F11.'); } },
   open: b => { ui.open = ui.open === b.dataset.t ? null : b.dataset.t; render(true); },
-  prizes: () => { ui.student = null; ui.tab = 'premios'; go('alumnos'); }, toedit: () => { ui.student = null; ui.tab = 'editar'; go('alumnos'); },
+  prizes: () => { ui.student = null; ui.tab = 'premios'; go('alumnos'); }, tocups: () => { ui.student = null; ui.tab = 'copas'; go('alumnos'); }, toedit: () => { ui.student = null; ui.tab = 'editar'; go('alumnos'); },
   tab: b => { ui.tab = b.dataset.k; render(true); }, aj: b => { if (b.dataset.k !== 'borrar') openUntil = 0; ui.aj = b.dataset.k; keyErr = ''; render(true); }, lock: () => { openUntil = 0; render(true); },
   student: b => { const id = b.dataset.s; if (id) { ui.back = ui.view; ui.student = id; go('alumnos'); render(true); scrollTo(0, 0); } else { ui.student = null; const v = ui.back; ui.back = null; go(v || 'alumnos'); } },
   fix: b => {
@@ -1078,7 +1146,7 @@ const ACT = {
   },
   install: async () => { const e = installEv; installEv = null; try { await e.prompt(); } catch (x) {} render(true); },
   update: () => applyUpdate(),
-  ...ACT3
+  ...ACT3, ...ACTC
 };
 document.addEventListener('click', e => {
   const b = e.target.closest?.('[data-a]'); if (!b || b.disabled) return;
@@ -1098,11 +1166,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, c = t.dataset?.c, v = (t.value || '').trim(); if (!c) return;
-  if (c === 'give') { const s = S(t.dataset.s), { f, k } = t.dataset, on = t.checked; lastHtml = ''; mark(f, k, [s.id], on); toast(s.name, (on ? 'Entregado: ' : 'Sin entregar: ') + (f === 'prizes' ? (PZ[k]?.n || 'premio') : 'mini-trofeo de ' + C[k].n), () => mark(f, k, [s.id], !on)); }
+  if (c === 'give') { const s = S(t.dataset.s), { f, k } = t.dataset, on = t.checked; lastHtml = ''; if (f === 'base') { const j = jobOf(s.id, k); return j && giveBase(j); } mark(f, k, [s.id], on); toast(s.name, (on ? 'Entregado: ' : 'Sin entregar: ') + (f === 'prizes' ? (PZ[k]?.n || 'premio') : 'mini-trofeo de ' + C[k].n), () => mark(f, k, [s.id], !on)); }
   if (c === 'sname') { const o = S(t.dataset.s); if (!o) return; if (!v || v === o.name) { t.value = o.name; return; } if (students.some(x => x !== o && norm(x.name) === norm(v))) { t.value = o.name; return toast(`Ya hay alguien llamado ${v}`, 'Agrega una inicial para distinguirlos.'); } const old = o.name, p = 'students/' + o.id; setPlain(p, 'name', v); toast('Nombre cambiado', `${old} ahora es ${v}`, () => setPlain(p, 'name', old)); }
   if (c === 'pzn') { const p = PZ[t.dataset.s], n = v.replace(/\s+/g, ' ').slice(0, 40); if (!p) return; if (!n || n === p.n) { t.value = p.n; return; } if (Object.values(PZ).some(x => x !== p && norm(x.n) === norm(n))) { t.value = p.n; return toast(`Ya hay un premio llamado ${n}`); } const o = p.n; setPrize(p.k, { n }); toast('Premio cambiado', `${o} ahora es ${n}`, () => setPrize(p.k, { n: o })); }
   if (c === 'pzm') { const p = PZ[t.dataset.s]; if (!p) return; if (!okMin(v)) { t.value = p.at; return badMin(); } if (+v === p.at) return; const o = p.at; setPrize(p.k, { min: +v }); toast(p.n, `Ahora se gana con ${+v} ${+v === 1 ? 'sello' : 'sellos'}, antes con ${o}.`, () => setPrize(p.k, { min: o })); }
   if (c === 'pzi') { t.blur(); setPrize(t.dataset.s, { im: MAKES[v] ? v : '' }); }
+  if (c === 'cupset') { const k = t.dataset.k, v = Math.round(+t.value); lastHtml = ''; if (t.value === '' || !(v >= CUPR[k][0] && v <= CUPR[k][1])) { t.value = PC.a[k]; return toast(`Escribe un número entre ${CUPR[k][0]} y ${CUPR[k][1]}`); } if (v !== PC.a[k]) putConf('copas', [[['a', k], v]]); }
   if (c === 'tinton') { const k = t.dataset.k, on = t.checked; if (!on && tintsOn().length === 1) { t.checked = true; return toast('Tiene que quedar al menos un color'); } lastHtml = ''; putConf('impresion', [[['c', k], on]]); }
   if (c === 'puesto') { t.blur(); putConf('impresion', [[['puesto'], okTint(v) ? v : '']]); }
   if (c === 'tm') { ui.tm = v; t.blur(); render(true); }
@@ -1125,8 +1194,9 @@ async function importFile(inp) {
   for (const { n: d } of DAYS) for (const [id, on] of Object.entries(obj(obj(b.roll)[d]))) if (back.has(id) && typeof on === 'boolean' && roll[d][id] === undefined) rl.push([d, id, on]);
   const sx = b.students.filter(s => back.has(s?.id) && ['h', 'm'].includes(s.sexo) && !sex[s.id]).map(s => [s.id, s.sexo]);
   const i3 = [...Object.entries(obj(b.impresion?.pedidos)).filter(([id, v]) => /^[\w-]{1,40}~\w{1,20}$/.test(id) && back.has(id.split('~')[0]) && !P3.o[id] && (okTint(v?.a) || v?.h === true)).map(([id, v]) => [['o', id], { f: SHAPES[v.f] ? v.f : '', a: okTint(v.a) ? v.a : '', b: okTint(v.b) ? v.b : '', h: v.h === true, d: v.d === true }]), ...(Array.isArray(b.impresion?.placas) ? b.impresion.placas : []).filter(l => okId(l?.id) && okTint(l.c) && Array.isArray(l.i) && l.s === 'ok' && !P3.l.some(x => x.id === l.id)).map(l => [['l', l.id], { c: l.c, i: l.i.map(String).slice(0, 60), t: num(l.t), m: num(l.m), s: 'ok', x: Array.isArray(l.x) ? l.x.map(String).slice(0, 60) : [] }]), ...Object.entries(obj(b.impresion?.filamento)).filter(([k, v]) => TINTS[k] && !P3.fil[k]?.at && num(v?.g) >= 0 && num(v?.t) > 0).map(([k, v]) => [['f', k], { g: num(v.g), t: num(v.t) }])];
-  if (!out.length && !docs.length && !rl.length && !pz.length && !sx.length && !i3.length) return toast('No hay nada que recuperar', 'Todo lo del respaldo ya está marcado.');
-  openDlg({ k: 'ask', t: 'Recuperar respaldo', p: `Respaldo del ${dm(num(b.savedAt))}. Se agregan ${out.length} marcas y ${docs.length} alumnos o equipos que hoy no están${rl.length ? `, y ${rl.length} datos de asistencia` : ''}.${pz.length ? ` Vuelve la escala de premios (${pz.length}).` : ''}${sx.length ? ` Vuelve el sexo de ${sx.length} ${sx.length === 1 ? 'ficha' : 'fichas'}.` : ''} ${i3.length ? ` Vuelven ${i3.length} datos de impresión 3D.` : ''} No se quita ni se cambia nada más.`, y: 'Recuperar', f: () => { if (!writable()) return; if (docs.length) Store.addMany(docs).catch(e => { problem = e.code; render(); }); const g = {}; out.forEach(o => (g[o.path] ??= []).push(o)); for (const k in g) queue(g[k]); for (const { n: d } of DAYS) setRoll(d, rl.filter(x => x[0] === d).map(x => [x[1], x[2]])); setSex(sx); putConf('impresion', i3); putConf('premios', pz.flatMap(p => [[[p.k, 'n'], txt(p.n, 40)], [[p.k, 'min'], p.at], [[p.k, 'on'], p.on], ...(p.im === '' || MAKES[p.im] ? [[[p.k, 'im'], p.im]] : [])])); toast('Respaldo recuperado'); } });
+  const cu = (Array.isArray(b.copas) ? b.copas : []).filter(l => okId(l?.id) && !obj(srv.config.copas?.m?.l)[l.id]).map(l => [['l', l.id], { c: Object.fromEntries(Object.entries(obj(l.c)).filter(([k, n]) => C[k] && num(n) > 0).map(([k, n]) => [k, Math.floor(num(n))])), t: num(l.t) }]);
+  if (!out.length && !docs.length && !rl.length && !pz.length && !sx.length && !cu.length && !i3.length) return toast('No hay nada que recuperar', 'Todo lo del respaldo ya está marcado.');
+  openDlg({ k: 'ask', t: 'Recuperar respaldo', p: `Respaldo del ${dm(num(b.savedAt))}. Se agregan ${out.length} marcas y ${docs.length} alumnos o equipos que hoy no están${rl.length ? `, y ${rl.length} datos de asistencia` : ''}.${pz.length ? ` Vuelve la escala de premios (${pz.length}).` : ''}${sx.length ? ` Vuelve el sexo de ${sx.length} ${sx.length === 1 ? 'ficha' : 'fichas'}.` : ''} ${i3.length ? ` Vuelven ${i3.length} datos de impresión 3D.` : ''}${cu.length ? ` Vuelven ${cu.length} tandas de copas.` : ''} No se quita ni se cambia nada más.`, y: 'Recuperar', f: () => { if (!writable()) return; if (docs.length) Store.addMany(docs).catch(e => { problem = e.code; render(); }); const g = {}; out.forEach(o => (g[o.path] ??= []).push(o)); for (const k in g) queue(g[k]); for (const { n: d } of DAYS) setRoll(d, rl.filter(x => x[0] === d).map(x => [x[1], x[2]])); setSex(sx); putConf('impresion', i3); putConf('copas', cu); putConf('premios', pz.flatMap(p => [[[p.k, 'n'], txt(p.n, 40)], [[p.k, 'min'], p.at], [[p.k, 'on'], p.on], ...(p.im === '' || MAKES[p.im] ? [[[p.k, 'im'], p.im]] : [])])); toast('Respaldo recuperado'); } });
 }
 
 /* ---------- Versión nueva: se instala en segundo plano y se aplica solo si alguien toca Actualizar ---------- */

@@ -2,6 +2,19 @@
 
 App para marcar sellos desde los teléfonos y ver el avance en vivo en el PC. El pasaporte de papel sigue siendo el registro oficial.
 
+## Novedades de la versión 2.0
+
+- **Bases de trofeos:** al entregar una base, sus mini-trofeos (hasta 4) también quedan entregados y salen de **Premios por entregar**. Antes seguían ahí. **Deshacer** devuelve la base y los mini-trofeos.
+- Las bases ahora aparecen en **Premios por entregar**, junto a los demás premios. Da lo mismo marcar la entrega ahí o en **Impresión 3D**.
+- Si ya entregaste algunos mini-trofeos sueltos, la base marca solo los que faltan.
+
+- **Copas en láser:** en **Alumnos > Copas en láser** se ve cuántas copas cortar de cada componente. El jueves, marquen en **Proyecto** lo que usará cada equipo: con eso y los sellos de cada alumno sale la cuenta.
+- Se puede contar también a quienes les falta 1 sello, agregar repuesto y poner la medida del MDF. La app arma las tandas y entrega el archivo de cada una en SVG o DXF, a escala real.
+- Con **Ya la corté**, esas copas se descuentan. Si después cambia algo, aparecen solo las que faltan.
+- Marcar un componente da el Oro de inmediato. Si el viernes un equipo no lo usa, desmárquenlo.
+
+Para actualizar: sube los archivos a GitHub (paso 2). **Las reglas de Firestore no cambian.** Toca **Actualizar** en todos los dispositivos.
+
 ## Novedades de la versión 1.10.0
 
 - **Filamento que queda:** en **Alumnos > Impresión 3D** se ve cuánto queda de cada color, cuánto está apartado para pedidos en cola y qué colores conviene ofrecer primero. Al elegir colores, los que no alcanzan aparecen bloqueados.
