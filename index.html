@@ -119,8 +119,10 @@ label.f{display:grid;gap:4px;font-weight:600;font-size:15px}
 .again{width:100%;border-radius:16px}
 .foot{position:sticky;bottom:-1px;margin:0 -18px -20px;padding:10px 18px 16px;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;box-shadow:0 -1px 0 var(--line)}.foot>:only-child{grid-column:1/-1}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--blue);cursor:pointer}
-.addf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.narrow{max-width:620px}
-.edl{display:grid;gap:8px}.edl>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.addf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.narrow{max-width:620px}#addform{grid-template-columns:minmax(0,1fr) auto auto}
+.edl{display:grid;gap:8px}.edl>div{display:grid;grid-template-columns:minmax(0,1fr) auto 72px auto;gap:8px;align-items:center}
+.sxt.no{box-shadow:inset 0 0 0 2px #c98a2b;background:#fff1d6}.sxt .xm[aria-pressed=true],.sxn .xm{background:var(--mag);color:#fff}.sxn{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 6px}.sxn span{border-radius:99px;padding:3px 13px;font-weight:700;font-size:15px;background:#fff1d6;box-shadow:inset 0 0 0 2px #c98a2b}.sxn .xh,.sxn .xm{box-shadow:none;background:var(--blue);color:#fff}.sxn .xm{background:var(--mag)}
+@media(max-width:640px){#addform{grid-template-columns:1fr auto}#addform input{grid-column:1/-1}#addform .sxt,.edl .sxt{justify-self:start}.edl>div{grid-template-columns:auto minmax(0,1fr) auto;padding-bottom:12px;border-bottom:1px solid var(--line)}.edl>div>input{grid-column:1/-1}.edl .sxt button{padding:0 13px}}
 .btn.rm{background:none;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red);padding:8px 14px}.btn.rm:disabled{color:#5a566b;box-shadow:none;background:#d8d2c4}
 
 /* En vivo */
@@ -322,7 +324,7 @@ dialog::backdrop{background:#1b1f3da6}
 <dialog id="dlg" aria-labelledby="dlgt"><div id="sheet"></div></dialog>
 <div id="live" aria-live="polite"></div>
 <script src="firebase-config.js"></script>
-<script src="store.js?v=1.8.1"></script>
-<script src="app.js?v=1.8.1"></script>
+<script src="store.js?v=1.8.2"></script>
+<script src="app.js?v=1.8.2"></script>
 </body>
 </html>

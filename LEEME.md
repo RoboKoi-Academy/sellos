@@ -2,6 +2,12 @@
 
 App para marcar sellos desde los teléfonos y ver el avance en vivo en el PC. El pasaporte de papel sigue siendo el registro oficial.
 
+## Novedades de la versión 1.8.2
+
+- **Sexo desde la lista:** en **Alumnos > Editar lista**, cada nombre tiene los botones **Hombre** y **Mujer**. Arriba se ve cuántos faltan. También se elige al agregar un nombre, o al pegar la lista poniendo el sexo al final de la línea: `Sofía, M` o `Diego, H`.
+
+Para actualizar: sube los archivos a GitHub (paso 2). **Las reglas de Firestore no cambian.**
+
 ## Novedades de la versión 1.8.1
 
 - **Seguro para no mostrar nombres:** para salir del proyector hay que mantener apretado **Salir** por un segundo y medio, y se llega al Horario. El dispositivo que proyectó tapa las pantallas con nombres hasta que alguien toca **Sí, mostrar nombres**.
@@ -126,7 +132,7 @@ Con el plan gratuito de organizaciones, el repositorio tiene que ser **público*
 ## Ficha de cada estudiante
 
 - Se abre desde **Alumnos** o tocando un nombre en **En vivo**. Es solo para ayudantes.
-- Marca el sexo en la parte de arriba. Mientras esté sin definir, aparece un robot.
+- Marca el sexo en la parte de arriba, o para todos juntos en **Alumnos > Editar lista**. Mientras esté sin definir, aparece un robot.
 - En **Premios**, marca **Entregado** al dar uno. Queda quién lo entregó y cuándo.
 - Radar: en Electrónica, Programación, Sensores y Motores cada componente suma 25% por Básica, Desafío, Plata y Oro, y se promedian los del día. Mini proyectos son los hechos de 16. Proyecto final suma 25% por cada componente marcado en su equipo.
 

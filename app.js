@@ -77,7 +77,7 @@ const ABC = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 const CHECK = '<svg class="ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>';
 
 /* ---------- Estado ---------- */
-const ui = { view: null, day: null, dayOn: null, mode: 'ayudantes', open: null, tab: 'lista', aj: 'general', q: '', student: null, paste: '', last: [] };
+const ui = { view: null, day: null, dayOn: null, mode: 'ayudantes', open: null, tab: 'lista', aj: 'general', q: '', student: null, paste: '', nsx: '', last: [] };
 try { Object.assign(ui, json(sessionStorage.getItem(P + 'ui')) || {}); } catch (e) {}
 let who = LS.get(P + 'who'); if (who === 'Máximo') { who = 'Queso'; LS.set(P + 'who', who); }
 let dev = LS.get(P + 'dev'); if (!dev) { dev = Math.random().toString(36).slice(2, 8); LS.set(P + 'dev', dev); }
@@ -393,20 +393,25 @@ function ficha(s) {
   <div class="sec"><h2>Sellos</h2><p>Toca una misión para poner o quitar su sello.</p>${ds.map(d => `<div class="d${d.n}"><p class="dn"><span class="pill">Día ${d.n}</span>${dayN(s, d)} de ${d.ms.length}</p><div class="chips">${d.ms.map(m => `<button class="chip${has(s, m.id) ? ' on' : ''}" data-a="fix" data-s="${esc(s.id)}" data-m="${m.id}" aria-pressed="${has(s, m.id)}" ${off()}>${has(s, m.id) ? CHECK : ''}${esc(m.n)}</button>`).join('')}</div></div>`).join('')}</div></div>`;
 }
 const isDummy = s => /^Estudiante( \d+| nuevo)?$/i.test(s.name) && !s.total;    // nombres de ejemplo de la primera versión
+/* Sexo de cada alumno desde la lista. En el texto pegado puede venir al final de la línea: «Sofía, M» o «Diego, H». */
+const SX = [['h', 'Hombre'], ['m', 'Mujer']];
+const sexTog = (x, a, id, n) => `<div class="tog sxt${x ? '' : ' no'}" role="group" aria-label="Sexo de ${esc(n)}">${SX.map(([k, t]) => `<button type="button" class="x${k}" data-a="${a}" data-s="${esc(id)}" data-k="${k}" aria-pressed="${x === k}" ${off()}>${t}</button>`).join('')}</div>`;
+const splitSex = r => { const m = /^(.*?)\s*[,;\t]\s*(h|hombre|masculino|m|mujer|f|femenino)\.?\s*$/i.exec(r); return m ? [m[1], /^(h|masc)/i.test(m[2]) ? 'h' : 'm'] : [r, '']; };
 const editTab = () => `<div class="set"><div class="sec" style="margin-top:0"><h2>Agregar</h2><p>Usa solo el nombre de pila, porque son menores de edad. Si hay dos iguales, agrega una inicial: Sofía R.</p>
-  <form id="addform" class="addf"><input type="text" id="addname" maxlength="40" placeholder="Nombre" aria-label="Nombre del alumno" autocomplete="off" autocapitalize="words" enterkeyhint="done" ${off()}><button class="btn" ${off()}>Agregar</button></form>
-  <label class="f">O pega varios, uno por línea<textarea id="paste" rows="5">${esc(ui.paste)}</textarea></label><div class="acts"><button class="btn alt" data-a="paste" ${off()}>Agregar la lista</button></div></div>
+  <form id="addform" class="addf"><input type="text" id="addname" maxlength="40" placeholder="Nombre" aria-label="Nombre del alumno" autocomplete="off" autocapitalize="words" enterkeyhint="done" ${off()}>${sexTog(ui.nsx, 'nsx', '', 'quien agregas')}<button class="btn" ${off()}>Agregar</button></form>
+  <label class="f">O pega varios, uno por línea. Puedes poner el sexo al final: Sofía, M o Diego, H<textarea id="paste" rows="5">${esc(ui.paste)}</textarea></label><div class="acts"><button class="btn alt" data-a="paste" ${off()}>Agregar la lista</button></div></div>
   <div class="sec" id="edlist">${editList()}</div></div>`;
 function editList() {
-  const dm = students.filter(isDummy);
-  return `<h2>${students.length} ${students.length === 1 ? 'alumno' : 'alumnos'}</h2>${dm.length > 1 ? `<div class="warn" style="margin:0"><span>Hay ${dm.length} con nombre de ejemplo, como «${esc(dm[0].name)}».</span><button class="btn" data-a="dummies" ${off()}>Quitarlos</button></div>` : ''}<div class="edl">${students.map(s => `<div><input type="text" id="n-${esc(s.id)}" data-c="sname" data-s="${esc(s.id)}" value="${esc(s.name)}" maxlength="40" aria-label="Nombre de ${esc(s.name)}" autocomplete="off" ${off()}><span class="mut sm">${s.total ? `${s.total} ${s.total === 1 ? 'sello' : 'sellos'}` : ''}</span><button class="btn rm" data-a="rmst" data-s="${esc(s.id)}" aria-label="Quitar a ${esc(s.name)}" ${off()}>Quitar</button></div>`).join('')}</div>`;
+  const dm = students.filter(isDummy), nh = students.filter(s => sex[s.id] === 'h').length, nm = students.filter(s => sex[s.id] === 'm').length, no = students.length - nh - nm;
+  return `<h2>${students.length} ${students.length === 1 ? 'alumno' : 'alumnos'}</h2>${students.length ? `<p class="sxn"><span class="xh">${nh} ${nh === 1 ? 'hombre' : 'hombres'}</span><span class="xm">${nm} ${nm === 1 ? 'mujer' : 'mujeres'}</span>${no ? `<span>${no} sin definir</span>` : ''}</p><p class="mut">Toca Hombre o Mujer en cada nombre. Si te equivocas, toca otra vez para borrarlo.</p>` : ''}${dm.length > 1 ? `<div class="warn" style="margin:0"><span>Hay ${dm.length} con nombre de ejemplo, como «${esc(dm[0].name)}».</span><button class="btn" data-a="dummies" ${off()}>Quitarlos</button></div>` : ''}<div class="edl">${students.map(s => `<div><input type="text" id="n-${esc(s.id)}" data-c="sname" data-s="${esc(s.id)}" value="${esc(s.name)}" maxlength="40" aria-label="Nombre de ${esc(s.name)}" autocomplete="off" ${off()}>${sexTog(sex[s.id] || '', 'sexl', s.id, s.name)}<span class="mut sm">${s.total ? `${s.total} ${s.total === 1 ? 'sello' : 'sellos'}` : ''}</span><button class="btn rm" data-a="rmst" data-s="${esc(s.id)}" aria-label="Quitar a ${esc(s.name)}" ${off()}>Quitar</button></div>`).join('')}</div>`;
 }
+const paintNsx = () => document.querySelectorAll('[data-a=nsx]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === ui.nsx));      // sin redibujar, para no cerrar el teclado
 const newId = p => p + now().toString(36) + Math.random().toString(36).slice(2, 6);
-function addNames(raw) {      // agrega y devuelve los repetidos, que no se agregan
-  const known = new Set(students.map(s => norm(s.name))), add = [], dup = []; let o = Math.max(0, ...students.map(s => s.order));
-  for (const r of raw) { const n = r.replace(/\s+/g, ' ').trim().slice(0, 40); if (!n) continue; if (known.has(norm(n))) { dup.push(n); continue; } known.add(norm(n)); add.push(['students/' + newId('a'), { name: n, team: '', order: ++o }]); }
+function addNames(raw) {      // raw: [[nombre, sexo]]. Agrega y devuelve los repetidos, que no se agregan; si un repetido trae sexo y no lo tenía, se completa
+  const known = new Set(students.map(s => norm(s.name))), add = [], dup = [], sx = []; let o = Math.max(0, ...students.map(s => s.order));
+  for (const [r, v] of raw) { const n = r.replace(/\s+/g, ' ').trim().slice(0, 40); if (!n) continue; if (known.has(norm(n))) { const e = v && students.filter(s => norm(s.name) === norm(n)); if (e?.length === 1 && !sex[e[0].id]) sx.push([e[0].id, v]); else dup.push(n); continue; } const id = newId('a'); known.add(norm(n)); add.push(['students/' + id, { name: n, team: '', order: ++o }]); if (v) sx.push([id, v]); }
   if (add.length) Store.addMany(add).catch(e => { problem = e.code; render(); });
-  return { add, dup };
+  setSex(sx); return { add, dup, upd: sx.filter(([id]) => S(id) && !add.some(([p]) => p === 'students/' + id)).length };
 }
 function removeDocs(paths, a, b) {     // con Deshacer: se repone el documento completo
   const old = paths.map(p => { const [c, id] = p.split('/'); return [p, srv[c][id]]; }).filter(x => x[1]);
@@ -727,7 +732,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   if (e.target.id === 'addform') {
     const i = $('addname'), n = i.value.trim(); if (!n || !writable()) return;
-    const x = addNames([n]); if (x.dup.length) toast(`Ya hay alguien llamado ${n}`, 'Agrega una inicial para distinguirlos.'); else { i.value = ''; toast(`${n} quedó en la lista`); }
+    const x = addNames([[n, ui.nsx]]); if (x.dup.length) toast(`Ya hay alguien llamado ${n}`, 'Agrega una inicial para distinguirlos.'); else { i.value = ''; ui.nsx = ''; paintNsx(); toast(x.upd ? `${n} ya estaba: se agregó su sexo` : `${n} quedó en la lista`); }
     return i.focus();
   }
   if (e.target.id === 'newhelp') { const n = addHelper($('helpme').value); if (!n) return; who = n; LS.set(P + 'who', who); closeDlg(); return render(true); }
@@ -869,6 +874,8 @@ const ACT = {
     on && l < 2 ? openDlg({ k: 'ask', t: `${t.name} no tiene licencia`, p: `${l === 1 ? 'Solo 1 integrante tiene' : 'Nadie tiene'} el Bronce de ${c.n}, y se necesitan 2. Márcalo solo si el pasaporte de papel lo respalda.`, y: 'Marcar igual', f }) : f();
   },
   sex: b => { const id = b.dataset.s, v = b.dataset.k; if (S(id) && (sex[id] || '') !== v) setSex([[id, v]]); },
+  sexl: b => { const id = b.dataset.s, v = sex[id] === b.dataset.k ? '' : b.dataset.k; if (S(id)) setSex([[id, v]]); },      // desde la lista: tocar el marcado lo borra
+  nsx: b => { ui.nsx = ui.nsx === b.dataset.k ? '' : b.dataset.k; paintNsx(); $('addname')?.focus(); },
   pzrm: b => {
     const p = PZ[b.dataset.s]; if (!p) return; const g = given(p.k).length, e = earned(p).length, f = () => { setPrize(p.k, { on: false }); toast(`${p.n} quitado`, g ? 'Las entregas se siguen viendo en cada ficha.' : '', () => setPrize(p.k, { on: true })); };
     g || e ? openDlg({ k: 'ask', t: `¿Quitar ${p.n}?`, p: [g ? `${g === 1 ? '1 persona ya lo tiene' : `${g} personas ya lo tienen`}: su entrega se mantiene en la ficha, como premio retirado.` : 'Nadie lo ha recibido.', e ? `${e === 1 ? '1 persona lo ganó' : `${e} personas lo ganaron`} y no lo ha${e === 1 ? '' : 'n'} recibido: deja de aparecer en Premios por entregar.` : ''].filter(Boolean).join(' '), y: 'Quitar premio', bad: 1, f }) : f();
@@ -880,8 +887,8 @@ const ACT = {
   },
   dummies: () => { const l = students.filter(isDummy); openDlg({ k: 'ask', t: `¿Quitar ${l.length} nombres de ejemplo?`, p: 'Son los que creó la app y no tienen sellos.', y: 'Quitarlos', f: () => removeDocs(l.map(s => 'students/' + s.id), `${l.length} nombres de ejemplo quitados`, '') }); },
   paste: () => {
-    const x = addNames(ui.paste.split(/\r?\n/)); if (!x.add.length && !x.dup.length) return toast('La lista está vacía');
-    ui.paste = ''; render(true); toast(x.add.length === 1 ? '1 alumno agregado' : `${x.add.length} alumnos agregados`, x.dup.length ? `Repetidos sin agregar: ${names(x.dup)}. Ponles una inicial.` : '');
+    const x = addNames(ui.paste.split(/\r?\n/).map(splitSex)); if (!x.add.length && !x.dup.length && !x.upd) return toast('La lista está vacía');
+    ui.paste = ''; render(true); toast(x.upd && !x.add.length ? `Sexo agregado a ${x.upd} ${x.upd === 1 ? 'alumno' : 'alumnos'}` : x.add.length === 1 ? '1 alumno agregado' : `${x.add.length} alumnos agregados`, x.dup.length ? `Repetidos sin agregar: ${names(x.dup)}. Ponles una inicial.` : '');
   },
   teamnew: () => { let i = teams.length + 1; while (teams.some(t => t.name === 'Equipo ' + i)) i++; openDlg({ k: 'team', team: null, name: 'Equipo ' + i, note: '', sel: [] }); },
   teamedit: b => { const t = T(b.dataset.t); if (t) openDlg({ k: 'team', team: t.id, name: t.name, note: t.note, sel: byTeam[t.id].map(s => s.id) }); },
