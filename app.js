@@ -397,7 +397,7 @@ const isDummy = s => /^Estudiante( \d+| nuevo)?$/i.test(s.name) && !s.total;    
 const SX = [['h', 'Hombre'], ['m', 'Mujer']];
 const sexTog = (x, a, id, n) => `<div class="tog sxt${x ? '' : ' no'}" role="group" aria-label="Sexo de ${esc(n)}">${SX.map(([k, t]) => `<button type="button" class="x${k}" data-a="${a}" data-s="${esc(id)}" data-k="${k}" aria-pressed="${x === k}" ${off()}>${t}</button>`).join('')}</div>`;
 const splitSex = r => { const m = /^(.*?)\s*[,;\t]\s*(h|hombre|masculino|m|mujer|f|femenino)\.?\s*$/i.exec(r); return m ? [m[1], /^(h|masc)/i.test(m[2]) ? 'h' : 'm'] : [r, '']; };
-const editTab = () => `<div class="set"><div class="sec" style="margin-top:0"><h2>Agregar</h2><p>Usa solo el nombre de pila, porque son menores de edad. Si hay dos iguales, agrega una inicial: Sofía R.</p>
+const editTab = () => `<div class="set"><div class="sec" style="margin-top:0"><h2>Agregar</h2>
   <form id="addform" class="addf"><input type="text" id="addname" maxlength="40" placeholder="Nombre" aria-label="Nombre del alumno" autocomplete="off" autocapitalize="words" enterkeyhint="done" ${off()}>${sexTog(ui.nsx, 'nsx', '', 'quien agregas')}<button class="btn" ${off()}>Agregar</button></form>
   <label class="f">O pega varios, uno por línea. Puedes poner el sexo al final: Sofía, M o Diego, H<textarea id="paste" rows="5">${esc(ui.paste)}</textarea></label><div class="acts"><button class="btn alt" data-a="paste" ${off()}>Agregar la lista</button></div></div>
   <div class="sec" id="edlist">${editList()}</div></div>`;
