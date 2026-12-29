@@ -295,6 +295,21 @@ dialog::backdrop{background:#1b1f3da6}
 #toast i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:var(--d);transform-origin:left;animation:t 10s linear forwards}@keyframes t{to{transform:scaleX(0)}}
 @media(min-width:900px){#toast{bottom:22px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Impresión 3D */
+.sw{display:inline-block;width:1.05em;height:1.05em;border-radius:50%;border:1.5px solid #211d33;vertical-align:-.16em;margin-right:.35em}
+.now3{background:#d3daf0;border-radius:20px;padding:16px 18px;display:grid;gap:10px;margin-top:4px}.now3+.now3{margin-top:10px}.now3.wait{background:#fff1d6}.now3 h2{font-weight:700}.now3 p{max-width:68ch}
+.fl{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 8px}.fl li{background:var(--card);border-radius:10px;padding:5px 11px;font-size:15px}
+.set3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:620px;margin-top:14px}
+.pls{list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}.pls>li{background:var(--card);border-radius:18px;padding:14px 16px;box-shadow:inset 0 0 0 1.5px var(--line);display:grid;gap:9px;align-content:start;justify-items:start}.pls h3{font-size:18px}
+.jobs{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr))}.job{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:8px 10px;box-shadow:inset 0 0 0 1.5px var(--line)}.job b,.job small{display:block;overflow-wrap:anywhere}.job small{font-size:14px;line-height:1.35}.job>div{display:grid;gap:6px}.job .btn,.jb{min-height:44px;padding:6px 14px;font-size:14px}.j-ok{background:#d3daf0;box-shadow:none}.j-no{background:var(--soft);box-shadow:none}
+.job .art{width:62px;height:62px}#sheet>.art{width:100%;height:clamp(150px,26vh,230px);background:#fbe5bd;border-radius:18px;padding:10px}
+.jl{display:block;font-size:14px;font-weight:600;margin-top:2px}.give .jb{margin:6px 0 4px}
+.tints{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px;max-width:520px}.tints button{display:grid;justify-items:center;gap:5px;min-height:78px;padding:9px 4px;align-content:center;border-radius:15px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:700;font-size:14px;color:var(--ink)}.tints .sw{width:34px;height:34px;margin:0;border-width:2px}.tints svg{width:36px;height:36px;color:var(--blue)}.tints .sel{background:#d3daf0;box-shadow:inset 0 0 0 3px var(--blue)}
+.tl{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px}.tl label{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer}.tl .sw{width:28px;height:28px;margin:0}
+.fils{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}.fil{background:var(--card);border-radius:16px;padding:12px 14px;box-shadow:inset 0 0 0 1.5px var(--line);display:grid;gap:8px;align-content:start;justify-items:start}.fil>div:first-child{display:flex;justify-content:space-between;align-items:baseline;width:100%}.fil strong{font-size:22px;color:var(--blue)}.fil small{font-size:14px;line-height:1.35}.f-low{background:#fff1d6}.f-no{background:#f7ccd3;box-shadow:none}.fb{display:flex;width:100%;height:14px;border-radius:9px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1.5px #211d33}.fb i{display:block;height:100%}.fb .wt{opacity:.4}
+.tints small{font-size:12.5px;font-weight:600;color:var(--mut);line-height:1.1}.tints button:disabled{opacity:.5}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:420px){.job{grid-template-columns:52px minmax(0,1fr)}.job>div{grid-column:1/-1;grid-auto-flow:column}.job .art{width:52px;height:52px}}
 </style>
 </head>
 <body>
@@ -324,7 +339,7 @@ dialog::backdrop{background:#1b1f3da6}
 <dialog id="dlg" aria-labelledby="dlgt"><div id="sheet"></div></dialog>
 <div id="live" aria-live="polite"></div>
 <script src="firebase-config.js"></script>
-<script src="store.js?v=1.8.2"></script>
-<script src="app.js?v=1.8.2"></script>
+<script src="store.js?v=1.10.0"></script>
+<script src="app.js?v=1.10.0"></script>
 </body>
 </html>

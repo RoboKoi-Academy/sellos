@@ -2,6 +2,32 @@
 
 App para marcar sellos desde los teléfonos y ver el avance en vivo en el PC. El pasaporte de papel sigue siendo el registro oficial.
 
+## Novedades de la versión 1.10.0
+
+- **Filamento que queda:** en **Alumnos > Impresión 3D** se ve cuánto queda de cada color, cuánto está apartado para pedidos en cola y qué colores conviene ofrecer primero. Al elegir colores, los que no alcanzan aparecen bloqueados.
+- Parte con lo que había el 29 de diciembre: 2 kg de naranjo, 1 kg de rosado, 500 g de azul y 500 g de blanco. Cada placa que parte desde la app se descuenta sola.
+- Lo impreso aparte, como los demos, se descuenta con **Ajustar**. Ahí también se corrige el total si pesan el rollo.
+- «Borrar todos los sellos» no cambia el filamento.
+
+Para actualizar: sube los archivos a GitHub (paso 2). **Las reglas de Firestore no cambian.** Toca **Actualizar** en todos los dispositivos.
+
+## Novedades de la versión 1.9.0
+
+- **Impresión 3D:** en **Alumnos > Impresión 3D** aparece cada premio impreso que alguien ganó. Con **Elegir colores** se anota la forma y el color de arriba y de abajo del llavero deluxe, o el color del flexirobot y de las bases de trofeos.
+- **Qué placa conviene:** la app junta las piezas del mismo color, porque la impresora usa un color a la vez, y dice si conviene partir ahora o esperar. Considera el filamento puesto y el tiempo que queda de clase. También muestra el plan completo para dejarlo todo al final del día.
+- **Seguimiento:** toca **Partir esta placa** al empezar y **Terminó** al sacarla. Si una pieza salió mal, tócala y vuelve a la cola. Cuando están todas, el premio aparece como listo para entregar.
+- **Colores:** en **Ajustes > Impresión 3D** se marcan los filamentos que tienen. Parten Blanco, Rosado, Naranjo y Azul. Ahí también se elige qué premios se imprimen.
+- Los tiempos son del laminador para la Bambu Lab P1S. La app no se conecta con la impresora.
+
+Para actualizar: sube los archivos a GitHub (paso 2). **Las reglas de Firestore no cambian.** Toca **Actualizar** en todos los dispositivos.
+
+## Novedades de la versión 1.8.3
+
+- **Orden de los premios:** con 20 sellos se gana el **Llavero deluxe** y con 30 el **Flexirobot**. Las cantidades siguen en 10, 20 y 30.
+- Si ya cambiaste un premio en **Ajustes > Premios**, la app conserva tu versión: cambia ahí los nombres a mano.
+
+Para actualizar: sube los archivos a GitHub (paso 2). **Las reglas de Firestore no cambian.**
+
 ## Novedades de la versión 1.8.2
 
 - **Sexo desde la lista:** en **Alumnos > Editar lista**, cada nombre tiene los botones **Hombre** y **Mujer**. Arriba se ve cuántos faltan. También se elige al agregar un nombre, o al pegar la lista poniendo el sexo al final de la línea: `Sofía, M` o `Diego, H`.
