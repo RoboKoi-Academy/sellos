@@ -2,6 +2,19 @@
 
 App para marcar sellos desde los teléfonos y ver el avance en vivo en el PC. El pasaporte de papel sigue siendo el registro oficial.
 
+## Novedades de la versión 2.1
+
+- **Stock:** pantalla nueva, toda en una sola página. Arriba se ve lo gastado, lo que falta conseguir, lo que hay que devolver, lo perdido y lo impreso en 3D.
+- **Por día:** parte mostrando lo que se usa hoy, con un color según si falta, alcanza justo o está bien. **Todo** muestra el camp completo, y el buscador busca en todas las cosas.
+- **Al día en un toque:** **−** cuando algo se pierde o se rompe (se suma en Perdido o roto) y **+** si aparece o llega uno más. Al tocar el nombre se puede contar de nuevo, anotar varias, prestar o cambiar cuántas se usan por día.
+- **Prestado:** lo que nos prestaron y hay que devolver, por persona, y lo que prestamos nosotros.
+- **Gastos:** cada gasto queda con su monto y quién pagó, contra el presupuesto.
+- **Impreso en 3D:** se anota lo que ya está impreso sin pedido, por cosa y color. Al elegir los colores de un premio, la app muestra qué ya está impreso y lo usa antes de mandar a imprimir. Una pieza que queda sin dueño porque cambió el pedido también aparece ahí.
+- Parte con la lista de materiales del 30 de diciembre. Desde que la suban, el stock se lleva en la app: los cambios posteriores en la lista de materiales no llegan solos.
+- «Borrar todos los sellos» no toca el inventario. El respaldo lo incluye.
+
+Para actualizar: sube los archivos a GitHub (paso 2), incluidos `inventario.js` y `icons/cosas.webp`. **Las reglas de Firestore no cambian.** Toca **Actualizar** en todos los dispositivos.
+
 ## Novedades de la versión 2.0
 
 - **Bases de trofeos:** al entregar una base, sus mini-trofeos (hasta 4) también quedan entregados y salen de **Premios por entregar**. Antes seguían ahí. **Deshacer** devuelve la base y los mini-trofeos.

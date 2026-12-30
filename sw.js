@@ -1,10 +1,10 @@
 /* Guarda la app en el teléfono para que abra sin señal.
    Si cambias algún archivo, sube este número y el mismo número en index.html (?v=...). */
-const V = '2.0';
+const V = '2.1';
 const SHELL = 'sellos-' + V, CONF = 'sellos-config';
-const FILES = ['./', `store.js?v=${V}`, `copas.js?v=${V}`, `app.js?v=${V}`, 'firebase-config.js', 'vendor/firebase-13.4.0.js', 'manifest.webmanifest',
+const FILES = ['./', `store.js?v=${V}`, `copas.js?v=${V}`, `inventario.js?v=${V}`, `app.js?v=${V}`, 'firebase-config.js', 'vendor/firebase-13.4.0.js', 'manifest.webmanifest',
   'fonts/open-sans-400.woff2', 'fonts/open-sans-600.woff2', 'fonts/open-sans-700.woff2', 'fonts/open-sans-800.woff2',
-  'icons/logo.png', 'icons/koi.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
+  'icons/logo.png', 'icons/koi.png', 'icons/cosas.webp', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
